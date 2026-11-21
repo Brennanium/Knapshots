@@ -103,7 +103,7 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
         editorProject.ksp.processorClasspath.from(project.tasks.named("jar"))
         project.configurations.findByName("runtimeClasspath")?.let { editorProject.ksp.processorClasspath.from(it) }
       }
-      val editorDeclared = project.configurations.filter { it.name.endsWith("RuntimeClasspath") }.any { configuration ->
+      val editorDeclared = editorProject.editor.enabled.get() || project.configurations.filter { it.name.endsWith("RuntimeClasspath") }.any { configuration ->
         configuration.allDependencies.any { dependency ->
           dependency.group == "io.github.brennanium" && (dependency.name.startsWith("knapshots-editor") || dependency.name == "knapshots-intellij-fixture")
         }

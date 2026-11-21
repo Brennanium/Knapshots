@@ -54,16 +54,34 @@ public abstract class IdePluginConfiguration @Inject constructor(objects: Object
   public fun kefs(action: Action<KefsConfiguration>) { action.execute(kefs) }
 }
 
+/** Settings for the optional editor-testing workflow. */
+public class EditorFeatureConfiguration internal constructor(
+  objects: ObjectFactory,
+  public val gradlePlugin: TargetPlugin,
+  public val idePlugin: IdePluginConfiguration,
+) {
+  public val enabled: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+  public fun gradlePlugin(action: Action<TargetPlugin>) { action.execute(gradlePlugin) }
+  public fun idePlugin(action: Action<IdePluginConfiguration>) { action.execute(idePlugin) }
+}
+
 /** Project-wide settings for testing a Kotlin compiler plugin. */
 public abstract class KnapshotsExtension @Inject constructor(objects: ObjectFactory) {
   public val gradlePlugin: TargetPlugin = objects.newInstance(TargetPlugin::class.java)
   public val ksp: KspConfiguration = objects.newInstance(KspConfiguration::class.java)
-  public fun ksp(action: Action<KspConfiguration>) { action.execute(ksp) }
+  public fun ksp(action: Action<KspConfiguration>) { selectedFeatures.add("ksp"); action.execute(ksp) }
+  public fun ksp() { selectedFeatures.add("ksp") }
+  public fun snapshots() { selectedFeatures.add("snapshots") }
+  public fun compiler() { selectedFeatures.add("compiler") }
+  internal val selectedFeatures: MutableSet<String> = linkedSetOf()
   public val compilerPlugin: CompilerPluginConfiguration = objects.newInstance(CompilerPluginConfiguration::class.java)
   public fun compilerPlugin(action: Action<CompilerPluginConfiguration>) { action.execute(compilerPlugin) }
   public val idePlugin: IdePluginConfiguration = objects.newInstance(IdePluginConfiguration::class.java)
   public fun gradlePlugin(action: Action<TargetPlugin>) { action.execute(gradlePlugin) }
   public fun idePlugin(action: Action<IdePluginConfiguration>) { action.execute(idePlugin) }
+  public val editor: EditorFeatureConfiguration = EditorFeatureConfiguration(objects, gradlePlugin, idePlugin)
+  public fun editor(action: Action<EditorFeatureConfiguration>) { editor.enabled.set(true); action.execute(editor) }
+  public abstract val automaticallyAddDependencies: Property<Boolean>
   public abstract val runnerRoot: DirectoryProperty
   public abstract val wrapperRoot: DirectoryProperty
   public abstract val adapterArchive: RegularFileProperty

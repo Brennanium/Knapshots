@@ -161,7 +161,7 @@ Top-level `default { ... }` groups default diagnostics and reference expectation
 
 Recording rewrites Kotlin test source using a Kotlin parser. The lightweight IDE fixture already runs with IDE and Kotlin-plugin classes on its classpath; loading the recorder's compiler classes into that same process can cause incompatible class versions to collide. Knapshots instead starts a small persistent Java subprocess with an isolated recorder classpath. The editor test sends it the source location and snapshot text; the worker rewrites the test and returns the result. It does not launch another IDE or run the editor assertion again. The worker starts only when recording is needed; ordinary comparisons do not use it.
 
-The [compatibility guide](COMPATIBILITY.md#editor-assertions-in-junit) describes the experimental Gradle settings and what is currently inferred. The adapter has not been published; a local archive or the existing checkout-based launcher is still needed. Other IDE plugin mechanisms require their own integration; enabling KEFS is not a requirement for compiler assertions.
+The [compatibility guide](COMPATIBILITY.md#editor-assertions-in-junit) describes the experimental Gradle settings and what is currently inferred. The bundled adapter has been tested in a release-shaped local artifact; publication is still pending. Other IDE plugin mechanisms require their own integration; enabling KEFS is not a requirement for compiler assertions.
 
 For runtime or bytecode checks, `EmbeddedCompilerHost.compile` returns class files alongside diagnostics. Call `result.classLoader()` to load a compiled class or inspect its `.class` resource after the temporary compiler directory has been removed.
 

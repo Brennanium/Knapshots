@@ -1,6 +1,6 @@
 plugins {
   kotlin("jvm") version "2.4.21"
-  id("io.github.brennanium.knapshots.compatibility")
+  id("io.github.brennanium.knapshots")
 }
 val knapshotsVersion = providers.gradleProperty("knapshotsVersion").getOrElse("0.1.0-SNAPSHOT")
 

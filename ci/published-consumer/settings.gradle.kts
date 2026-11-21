@@ -1,5 +1,6 @@
 pluginManagement {
   plugins {
+    id("io.github.brennanium.knapshots") version providers.gradleProperty("knapshotsVersion").getOrElse("0.1.0-SNAPSHOT")
     id("io.github.brennanium.knapshots.compatibility") version providers.gradleProperty("knapshotsVersion").getOrElse("0.1.0-SNAPSHOT")
   }
   repositories {

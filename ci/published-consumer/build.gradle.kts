@@ -2,7 +2,7 @@ import java.io.File
 
 plugins {
   kotlin("jvm") version "2.4.21"
-  id("io.github.brennanium.knapshots.compatibility")
+  id("io.github.brennanium.knapshots")
 }
 
 val knapshotsVersion = providers.gradleProperty("knapshotsVersion").getOrElse("0.1.0-SNAPSHOT")
@@ -18,9 +18,7 @@ knapshots {
 
 dependencies {
   compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.12")
-  testImplementation("io.github.brennanium:knapshots-compiler:${knapshotsVersion}")
   testImplementation("io.github.brennanium:knapshots-compiler-gradle:${knapshotsVersion}")
-  testImplementation("io.github.brennanium:knapshots-ksp:${knapshotsVersion}")
   testImplementation("io.github.brennanium:knapshots-editor-junit:${knapshotsVersion}")
   testImplementation("io.github.brennanium:knapshots-bytecode:${knapshotsVersion}")
   testImplementation(kotlin("test"))

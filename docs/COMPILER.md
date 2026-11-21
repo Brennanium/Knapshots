@@ -29,7 +29,7 @@ The diagnostic check verifies the message and location, and unexpected errors fa
 
 ## Configure the plugin under test
 
-Add `knapshots-compiler` and apply the Knapshots Gradle plugin as shown in [Getting started](GETTING-STARTED.md). When this project declares a standard `CompilerPluginRegistrar` service in `src/main/resources/META-INF/services`, Knapshots uses the project's JAR automatically. Otherwise, configure the artifact to load:
+Apply the Knapshots Gradle plugin as shown in [Getting started](GETTING-STARTED.md); compiler assertions are included by default. When this project declares a standard `CompilerPluginRegistrar` service in `src/main/resources/META-INF/services`, Knapshots uses the project's JAR automatically. Otherwise, configure the artifact to load:
 
 ```kotlin
 knapshots {

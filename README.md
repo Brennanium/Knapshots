@@ -38,20 +38,16 @@ Use `assertCompiler` to check a compiler plugin's output and diagnostics, `asser
 
 > Knapshots has not been published yet. The following shows the intended setup for the first `0.1.0` release; these dependencies will resolve after publication.
 
-Add Maven Central to plugin and dependency resolution, then apply the Knapshots Gradle plugin and add the module you need:
+Add Maven Central to plugin and dependency resolution, then apply the Knapshots Gradle plugin:
 
 ```kotlin
 plugins {
   kotlin("jvm") version "2.4.21"
-  id("io.github.brennanium.knapshots.compatibility") version "0.1.0"
-}
-
-dependencies {
-  testImplementation("io.github.brennanium:knapshots-ksp:0.1.0")
+  id("io.github.brennanium.knapshots") version "0.1.0"
 }
 ```
 
-Knapshots can discover a processor declared in the current project using the standard KSP service registration. See [Getting started](docs/GETTING-STARTED.md) for repositories, test dependencies, compiler plugins, and editor setup.
+The plugin adds snapshots, compiler assertions, and KSP assertions to the test classpath. Select particular features with `knapshots { snapshots(); compiler(); ksp() }`, or enable editor assertions with `knapshots { editor { } }`. See [Getting started](docs/GETTING-STARTED.md) for selective setup and editor requirements.
 
 ## Documentation
 

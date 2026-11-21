@@ -22,16 +22,15 @@ dependencyResolutionManagement {
 }
 ```
 
-Apply the Knapshots Gradle plugin and add the module you want to use to your test dependencies:
+Apply the Knapshots Gradle plugin:
 
 ```kotlin
 plugins {
   kotlin("jvm") version "2.4.21"
-  id("io.github.brennanium.knapshots.compatibility") version "0.1.0"
+  id("io.github.brennanium.knapshots") version "0.1.0"
 }
 
 dependencies {
-  testImplementation("io.github.brennanium:knapshots-compiler:0.1.0")
   testImplementation(kotlin("test"))
   testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
   testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.13.4")
@@ -40,7 +39,33 @@ dependencies {
 tasks.test { useJUnitPlatform() }
 ```
 
-Use `knapshots-ksp` for KSP processors, `knapshots-editor-junit` and `knapshots-ide-runner` for editor assertions, or `knapshots-snapshots` for ordinary snapshots. The Gradle plugin is optional for plain snapshot comparisons.
+By default the plugin adds snapshots, compiler assertions, and KSP assertions to the test classpath. To choose only some of these, call the desired functions. The first explicit selection replaces the default set:
+
+```kotlin
+knapshots {
+  snapshots()
+  compiler()
+  // ksp() can be selected too
+  recording.set("none")
+}
+```
+
+`ksp { ... }` also selects KSP. KSP depends on the compiler and snapshot modules, and compiler assertions depend on snapshots, so selecting a feature includes its transitive dependencies. Other settings, such as `recording`, do not change the selected features.
+
+Editor assertions are independent of that selection. `editor { ... }` enables the JUnit integration and the IDE runner; use `enabled.set(false)` inside it to disable them. The default snapshot, compiler, and KSP selection remains in effect unless those features are explicitly selected.
+
+```kotlin
+knapshots {
+  editor {
+    gradlePlugin { id.set("example.gradle-plugin") }
+    // Configure the IDE integration required by the plugin under test.
+  }
+}
+```
+
+The editor runner requires an IDE and, for KEFS-based plugins, the appropriate KEFS configuration and IDE compiler-plugin artifact. Compatibility tasks can provision selected IDEs. See [editor setup](COMPATIBILITY.md#editor-assertions-in-junit) for the current requirements.
+
+To manage dependencies manually, set `automaticallyAddDependencies.set(false)` and add the desired modules yourself. You can also use `knapshots-snapshots` without applying the Gradle plugin.
 
 ## Test a compiler plugin
 
@@ -58,7 +83,7 @@ Use [compiler assertions](COMPILER.md) to record available plugin output and dia
 
 ## Test a KSP processor
 
-If the project registers a `SymbolProcessorProvider` in the standard service file, Knapshots discovers its JAR and runtime dependencies. Add `knapshots-ksp`, then write:
+If the project registers a `SymbolProcessorProvider` in the standard service file, Knapshots discovers its JAR and runtime dependencies. With KSP included in the selected features, write:
 
 ```kotlin
 assertKsp("""
@@ -70,4 +95,4 @@ Run the test to record generated source and diagnostics inline, review the resul
 
 ## Test editor behavior
 
-[Editor assertions](EDITOR.md) check diagnostics and reference resolution in an IDE. Full imported-project tests currently require an IDE-compatible adapter archive. Adapter distribution is still being developed; the [editor setup guide](COMPATIBILITY.md#editor-assertions-in-junit) describes the current requirements.
+[Editor assertions](EDITOR.md) check diagnostics and reference resolution in an IDE. A release-shaped runner with the adapter bundled has been tested locally and on CI; publication is still being prepared. The [editor setup guide](COMPATIBILITY.md#editor-assertions-in-junit) describes the current requirements.

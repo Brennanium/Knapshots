@@ -22,7 +22,7 @@ The existing KPaths implementation is the migration reference:
 - `.github/workflows/ide-compatibility.yml` runs version entries on Linux and macOS, provisions
   Xvfb on Linux, and collects machine-readable results and logs.
 
-Apply `io.github.brennanium.knapshots.compatibility` and configure the executable drivers:
+Apply `io.github.brennanium.knapshots` and configure the executable drivers:
 
 ```kotlin
 knapshotsCompatibility {
@@ -64,26 +64,29 @@ An editor host can set `reportDirectory` to retain each inspection's request and
 
 For the roles of Gradle, compiler, and IDE plugins, see [Testing compiler plugins](PLUGIN-TESTING.md).
 
-Add `knapshots-editor-junit` and `knapshots-ide-runner` to the test dependencies. The compatibility plugin enables JUnit extension discovery; tests can then call `assertEditor(source) { ... }` without an annotation or host argument. Configure the temporary project's plugin and dependencies once in Gradle:
+Enable editor assertions in Gradle. This automatically adds the JUnit integration and IDE runner to the test classpath:
 
 ```kotlin
 knapshots {
-  gradlePlugin { id.set("example.gradle-plugin") }
-  repository.set(layout.projectDirectory.dir("build/local-maven"))
-  idePath.set(file("/path/to/Android Studio.app"))
-  adapterArchive.set(file("/path/to/knapshots-ide-adapter.zip"))
-  idePlugin {
-    kefs {
-      version.set("0.5.0-262")
-      archive.set(file("/path/to/kefs.zip"))
-      idePlugin.set("example:example-compiler-plugin-jvm")
-      repository.set(layout.projectDirectory.dir("build/ide-maven"))
+  editor {
+    gradlePlugin { id.set("example.gradle-plugin") }
+    idePlugin {
+      kefs {
+        version.set("0.5.0-262")
+        archive.set(file("/path/to/kefs.zip"))
+        idePlugin.set("example:example-compiler-plugin-jvm")
+        repository.set(layout.projectDirectory.dir("build/ide-maven"))
+      }
     }
   }
+  // For a directly selected local IDE:
+  idePath.set(file("/path/to/Android Studio.app"))
 }
 ```
 
-The adapter archive is not distributed yet; the example shows the current configuration once a compatible archive is available. The IDE-compatible compiler artifact is supplied through the configured IDE repository. `idePath` can be supplied with `KNAPSHOTS_IDE_PATH`. Choose the KEFS version and archive compatible with the selected IDE. The plugin ID tells the generated Gradle project which plugin to apply. The optional KEFS `idePlugin` identifies the IDE artifact that KEFS loads; it is written as Maven group and artifact (`group:artifact`), without a version. In this example the build compiler artifact is also named `example:example-compiler-plugin-jvm`, so KEFS can match it.
+The Gradle plugin enables JUnit extension discovery; tests can call `assertEditor(source) { ... }` without a host argument. `editor { ... }` enables editor testing without altering the selected snapshot, compiler, or KSP features; set `enabled` to `false` to disable it.
+
+The release-shaped runner can bundle the Knapshots adapter; published distribution is still being prepared. The IDE-compatible compiler artifact for the plugin under test comes from its IDE repository. `idePath` can also be supplied with `KNAPSHOTS_IDE_PATH`. Choose a KEFS version and archive compatible with the selected IDE. The plugin ID tells the generated Gradle project which plugin to apply. The KEFS `idePlugin` identifies the IDE artifact that KEFS loads, written as Maven group and artifact (`group:artifact`), without a version.
 
 Knapshots uses the test task's runtime classpath as the generated project's dependencies. It takes the Kotlin version from the applied Kotlin JVM plugin when available, falling back to the `libs` version catalog's `kotlin` entry, and takes the plugin version from the Gradle project version; each can be overridden explicitly. Projects with a separate consumer classpath or a plugin version unrelated to their project version should configure those values explicitly. When the project declares exactly one Gradle plugin using `java-gradle-plugin`, Knapshots can also infer its ID, so the `gradlePlugin` block can be omitted. If there are multiple declarations, select the plugin explicitly. For the current KEFS lookup, Knapshots can infer the IDE artifact from an already applied Kotlin compiler Gradle plugin. A separately named IDE artifact requires an additional mapping and is not yet supported by this default lookup.
 
@@ -93,8 +96,8 @@ KEFS is the first IDE plugin integration exercised by Knapshots. The temporary p
 
 With KEFS' default lookup, the build and IDE JARs must use the same Maven group and artifact name so KEFS can associate them. They are different builds: the build JAR targets the project's Kotlin compiler, while the IDE JAR targets the IDE's bundled Kotlin compiler. The IDE repository's versions combine the IDE Kotlin compiler version and library version. For example, with library version `0.1.0` and IDE compiler version `2.4.20-ij262-52`, the IDE artifact version is `2.4.20-ij262-52-0.1.0`. A different artifact name needs a verified mapping; specifying a different name alone does not make KEFS match it.
 
-The compatibility orchestrator supplies the selected IDE and, when KEFS is enabled, its downloaded archive to the editor driver. Configure `adapterArchive` with the Knapshots IntelliJ adapter ZIP; the direct launcher installs it and KEFS in an isolated IDE sandbox. The test project's Gradle wrapper is used by default. The direct launcher has passed a KPaths Android Studio test with the adapter and wrapper outside the Knapshots checkout.
+The compatibility orchestrator supplies the selected IDE and, when KEFS is enabled, its downloaded archive to the editor driver. The direct launcher installs the bundled Knapshots adapter and KEFS in an isolated IDE sandbox. An explicit `adapterArchive` can override the bundle. The test project's Gradle wrapper is used by default. The direct launcher has passed a KPaths Android Studio test with the adapter and wrapper outside the Knapshots checkout.
 
-The adapter archive is not published yet, so selecting and resolving a compatible archive still requires setup. The previous Gradle-based launcher remains available through `knapshots.ideRunnerRoot`. The KPaths compatibility driver builds the adapter for its selected IDE and reuses it for all scenarios; it passes project configuration through Gradle test properties.
+The bundled adapter has been tested in a release-shaped local Maven artifact; publishing it is still pending. The previous Gradle-based launcher remains available through `knapshots.ideRunnerRoot`. The KPaths compatibility driver builds the adapter for its selected IDE and reuses it for all scenarios; it passes project configuration through Gradle test properties.
 
 The provider is initialized only when a test calls `assertEditor`. Without the compatibility plugin, enable JUnit's `junit.jupiter.extensions.autodetection.enabled` setting yourself.

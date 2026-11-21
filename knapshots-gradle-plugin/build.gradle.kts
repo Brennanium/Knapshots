@@ -13,6 +13,10 @@ dependencies {
 
 gradlePlugin {
   plugins {
+    create("knapshots") {
+      id = "io.github.brennanium.knapshots"
+      implementationClass = "dev.knapshots.gradle.KnapshotsPlugin"
+    }
     create("knapshotsCompatibility") {
       id = "io.github.brennanium.knapshots.compatibility"
       implementationClass = "dev.knapshots.gradle.KnapshotsCompatibilityPlugin"

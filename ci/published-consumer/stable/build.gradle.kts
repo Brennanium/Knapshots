@@ -1,6 +1,6 @@
 plugins {
   kotlin("jvm") version "2.4.21"
-  id("io.github.brennanium.knapshots.compatibility") version "0.1.0"
+  id("io.github.brennanium.knapshots")
 }
 
 dependencies {
