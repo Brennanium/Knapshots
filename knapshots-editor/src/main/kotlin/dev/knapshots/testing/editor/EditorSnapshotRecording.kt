@@ -12,6 +12,7 @@ public class EditorSnapshotLocation(public val file: Path, public val line: Int)
 }
 
 public fun configuredEditorRecording(): SnapshotRecording {
+  dev.knapshots.testing.snapshot.currentSnapshotRecording()?.let { return it }
   val mode = System.getProperty("knapshots.editor.record", "missing").uppercase(java.util.Locale.ROOT)
   return try { SnapshotRecording.valueOf(mode) }
   catch (_: IllegalArgumentException) { error("Invalid editor snapshot recording mode: $mode") }

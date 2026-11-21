@@ -11,14 +11,14 @@ class KnapshotsPluginTest {
   @Test fun `defaults and explicit selections add the expected modules`(@TempDir dir: Path) {
     Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"")
     val cases = listOf(
-      Triple("", "knapshots-snapshots,knapshots-compiler,knapshots-ksp", ""),
-      Triple("recording.set(dev.knapshots.testing.snapshot.SnapshotRecording.NONE)", "knapshots-snapshots,knapshots-compiler,knapshots-ksp", ""),
-      Triple("snapshots()", "knapshots-snapshots", ""),
-      Triple("compiler(); ksp()", "knapshots-compiler,knapshots-ksp", ""),
-      Triple("ksp { version.set(\"2.3.10\") }", "knapshots-ksp", ""),
-      Triple("editor { }", "knapshots-snapshots,knapshots-compiler,knapshots-ksp,knapshots-editor-junit", "knapshots-ide-runner"),
-      Triple("editor { }; snapshots()", "knapshots-snapshots,knapshots-editor-junit", "knapshots-ide-runner"),
-      Triple("editor { enabled.set(false) }; compiler()", "knapshots-compiler", ""),
+      Triple("", "knapshots-junit,knapshots-snapshots,knapshots-compiler,knapshots-ksp", ""),
+      Triple("recording.set(dev.knapshots.testing.snapshot.SnapshotRecording.NONE)", "knapshots-junit,knapshots-snapshots,knapshots-compiler,knapshots-ksp", ""),
+      Triple("snapshots()", "knapshots-junit,knapshots-snapshots", ""),
+      Triple("compiler(); ksp()", "knapshots-junit,knapshots-compiler,knapshots-ksp", ""),
+      Triple("ksp { version.set(\"2.3.10\") }", "knapshots-junit,knapshots-ksp", ""),
+      Triple("editor { }", "knapshots-junit,knapshots-snapshots,knapshots-compiler,knapshots-ksp,knapshots-editor-junit", "knapshots-ide-runner"),
+      Triple("editor { }; snapshots()", "knapshots-junit,knapshots-snapshots,knapshots-editor-junit", "knapshots-ide-runner"),
+      Triple("editor { enabled.set(false) }; compiler()", "knapshots-junit,knapshots-compiler", ""),
       Triple("automaticallyAddDependencies.set(false)", "", ""),
     )
     for ((dsl, expectedCompile, expectedRuntime) in cases) {
@@ -59,7 +59,7 @@ class KnapshotsPluginTest {
     }
     run("recording.set(SnapshotRecording.ALL)", null, "all")
     run("", "-Pknapshots.recording=FAILED", "failed")
-    run("recording.set(SnapshotRecording.NONE)", "-Pknapshots.recording=all", "all")
+    run("recording.set(SnapshotRecording.NONE)", "-Pknapshots.recording=all", "none")
   }
 
 }

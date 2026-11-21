@@ -75,8 +75,6 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
     // Resolve project-derived defaults after the build script configures its plugins. Store values,
     // not Project objects, in the test argument provider so configuration caching remains possible.
     project.afterEvaluate {
-      // A project property provides an invocation-level override of the build-script default.
-      if (recordingOverride.isPresent) editorProject.recording.set(recordingOverride)
       project.extensions.findByType(GradlePluginDevelopmentExtension::class.java)
         ?.plugins?.mapNotNull { it.id?.takeIf(String::isNotBlank) }?.singleOrNull()
         ?.let { editorProject.gradlePlugin.id.convention(it) }

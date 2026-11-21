@@ -27,7 +27,7 @@ allprojects {
 // A local repository makes it possible to exercise the published artifacts from a separate build.
 // Remote publication and signing are intentionally configured separately when a release is made.
 val publicModules = setOf(
-  "knapshots-snapshots", "knapshots-compiler", "knapshots-compiler-gradle", "knapshots-bytecode",
+  "knapshots-snapshots", "knapshots-junit", "knapshots-compiler", "knapshots-compiler-gradle", "knapshots-bytecode",
   "knapshots-ksp", "knapshots-editor", "knapshots-editor-junit", "knapshots-ide-runner",
   "knapshots-compatibility", "knapshots-gradle-plugin",
 )

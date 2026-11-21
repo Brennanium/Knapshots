@@ -46,7 +46,7 @@ assertCompiler("class Example")
 
 On the first run Knapshots records the available FIR and IR captures and diagnostics inline, then fails the test so you can review and rerun it. A host reports which phase captures it supports; if none are configured, the assertion records diagnostics. For a custom host, `withDefaultSnapshotKinds(setOf(CompilerSnapshotKind.FIR, CompilerSnapshotKind.IR))` declares the available default captures. Bytecode is only captured when explicitly requested.
 
-For FIR, IR, or bytecode, call `fir()`, `ir()`, or `bytecode()` inside the assertion block to record their output. The existing `fir`, `ir`, and `bytecode` parameters remain available. Use `record = SnapshotRecording.MISSING` to record missing inline snapshots, then review the changes and rerun the test. To set a default for a test project, import `dev.knapshots.testing.snapshot.SnapshotRecording` in the Gradle build and use `knapshots { recording.set(SnapshotRecording.MISSING) }` or `-Pknapshots.recording=missing`. The Gradle project property overrides the build-script setting, and an explicit assertion argument takes precedence over both. `recordCompilerVersion.set(true)` or `-Pknapshots.recordCompilerVersion=true` records version-specific overrides. The default is `missing` when no recording mode is configured; set `none` to compare without creating or changing snapshots. An explicit `CompilerHost` remains available for integrations that need a different compiler invocation. The embedded host runs the compiler on the test runtime classpath; it does not download another compiler when a version is requested.
+For FIR, IR, or bytecode, call `fir()`, `ir()`, or `bytecode()` inside the assertion block to record their output. The existing `fir`, `ir`, and `bytecode` parameters remain available. Use `record = SnapshotRecording.MISSING` to record missing inline snapshots, then review the changes and rerun the test. To set a default for a test project, import `dev.knapshots.testing.snapshot.SnapshotRecording` in the Gradle build and use `knapshots { recording.set(SnapshotRecording.MISSING) }` or `-Pknapshots.recording=missing`. An explicit build-script setting overrides the Gradle project property. Test scopes, annotations, and explicit assertion arguments can provide more specific settings; see [recording in a test or suite](#recording-in-a-test-or-suite). `recordCompilerVersion.set(true)` or `-Pknapshots.recordCompilerVersion=true` records version-specific overrides. The default is `missing` when no recording mode is configured; set `none` to compare without creating or changing snapshots. An explicit `CompilerHost` remains available for integrations that need a different compiler invocation. The embedded host runs the compiler on the test runtime classpath; it does not download another compiler when a version is requested.
 
 ### Output and diagnostics
 
@@ -131,6 +131,29 @@ assertCompiler(source) {
 ```
 
 Each top-level expectation is a default: `ir("...")` is equivalent to `default { ir("...") }`. A selected version block overrides only the kinds it declares; other kinds retain their defaults. In this example, the versioned diagnostics replace the default error expectation, and the default IR remains active. Defining the same kind twice at the default level, or declaring a selector twice at the assertion level, is an error. Selection happens before compilation so unselected captures are not requested. The snapshot selectors select expectations for the compiler already running the test; they do not choose or install a compiler.
+
+## Recording in a test or suite
+
+Use `@RecordSnapshots` to choose a recording mode for a JUnit test class, nested class, or test method:
+
+```kotlin
+import dev.knapshots.testing.junit.RecordSnapshots
+import dev.knapshots.testing.snapshot.SnapshotRecording
+import org.junit.jupiter.api.Test
+
+@RecordSnapshots(SnapshotRecording.MISSING)
+class MacroTests {
+  @Test
+  @RecordSnapshots(SnapshotRecording.ALL)
+  fun recordsThisTest() {
+    // Assertions here use ALL unless they specify their own record argument.
+  }
+}
+```
+
+Method annotations override the nearest class annotation. The setting applies to test methods, parameterized test invocations, and their per-test setup and teardown; it is restored after each operation. `withSnapshotRecording(SnapshotRecording.ALL) { ... }` provides a nested synchronous scope. Recording scopes are confined to the current thread and are not automatically propagated to child threads or coroutines.
+
+The precedence from most to least specific is: an assertion's explicit `record` argument, an inner `withSnapshotRecording` scope, a method or closest class annotation, the `knapshots { recording.set(...) }` build setting, the `knapshots.recording` Gradle project property, and the default `MISSING`. An explicit scope or annotation can therefore override an environment-wide Gradle project property. The Gradle plugin adds `knapshots-junit` automatically; when managing dependencies manually, add `io.github.brennanium:knapshots-junit` to the test classpath.
 
 ## Configuring editor assertions today
 

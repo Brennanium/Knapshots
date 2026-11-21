@@ -18,6 +18,7 @@ rootProject.name = "Knapshots"
 
 include(
   ":knapshots-snapshots",
+  ":knapshots-junit",
   ":knapshots-compiler",
   ":knapshots-test-compiler-plugin",
   ":knapshots-test-ksp-processor",

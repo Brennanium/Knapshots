@@ -77,8 +77,10 @@ class CompilerRecordingDefaultsTest {
       val recorded = Files.readString(file)
       assertContains(recorded, KotlinCompilerVersion.VERSION)
       assertContains(recorded, "generated FIR")
-      assertFailsWith<IllegalStateException> {
-        assertCompiler("class Example", fir = snapshot(), record = SnapshotRecording.NONE, location = InlineSnapshotLocation(file, 2))
+      dev.knapshots.testing.snapshot.withSnapshotRecording(SnapshotRecording.ALL) {
+        assertFailsWith<IllegalStateException> {
+          assertCompiler("class Example", fir = snapshot(), record = SnapshotRecording.NONE, location = InlineSnapshotLocation(file, 2))
+        }
       }
       assertEquals(recorded, Files.readString(file))
     } finally {

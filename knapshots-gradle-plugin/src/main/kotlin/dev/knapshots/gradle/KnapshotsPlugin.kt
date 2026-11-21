@@ -20,6 +20,7 @@ public class KnapshotsPlugin : Plugin<Project> {
       fun add(configuration: String, module: String) {
         project.dependencies.add(configuration, "io.github.brennanium:$module:$version")
       }
+      add(implementation.name, "knapshots-junit")
       if ("snapshots" in selected) add(implementation.name, "knapshots-snapshots")
       if ("compiler" in selected) add(implementation.name, "knapshots-compiler")
       if ("ksp" in selected) {

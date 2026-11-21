@@ -61,6 +61,7 @@ public fun assertCompiler(
 }
 
 internal fun configuredRecording(): SnapshotRecording {
+  dev.knapshots.testing.snapshot.currentSnapshotRecording()?.let { return it }
   val value = System.getProperty("knapshots.compiler.record", "missing")
   return try { SnapshotRecording.valueOf(value.uppercase(java.util.Locale.ROOT)) }
   catch (_: IllegalArgumentException) { error("Invalid knapshots.compiler.record '$value'; use none, missing, failed, or all.") }

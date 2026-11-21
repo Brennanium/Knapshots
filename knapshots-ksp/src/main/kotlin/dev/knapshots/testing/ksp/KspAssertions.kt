@@ -317,7 +317,8 @@ private fun configuredKspHost(): KspHost {
   return GradleKspHost(version, paths("knapshots.ksp.processorClasspath"), paths("knapshots.ksp.classpath"))
 }
 
-private fun configuredRecording(): SnapshotRecording {
+internal fun configuredRecording(): SnapshotRecording {
+  dev.knapshots.testing.snapshot.currentSnapshotRecording()?.let { return it }
   val value = System.getProperty("knapshots.ksp.record", "missing")
   return try { SnapshotRecording.valueOf(value.uppercase(java.util.Locale.ROOT)) }
   catch (_: IllegalArgumentException) { error("Invalid knapshots.ksp.record '$value'; use none, missing, failed, or all.") }
