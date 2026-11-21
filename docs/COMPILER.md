@@ -1,35 +1,57 @@
 # Testing compiler plugins
 
-A compiler test lets you describe a small piece of source and check what your plugin does with it. For example, a plugin that generates a member can be tested without creating a separate application for every case:
+A compiler plugin can change whether a program compiles, what diagnostics it produces, and what code runs. A small piece of source is often enough to test those behaviors.
+
+Suppose `@AddMember` adds a function to a class. This test asks the compiler to type-check a call to that generated function:
 
 ```kotlin
-@Test fun `generates a greeting`() {
-  assertCompiler("""
-    @GenerateGreeting class Person
-  """)
+import dev.knapshots.testing.compiler.assertCompiler
+import org.junit.jupiter.api.Test
+
+class PluginTests {
+  @Test fun `generated member is available`() {
+    assertCompiler("""
+      @AddMember class Example
+      fun use() = Example().addedMember()
+    """) {
+      succeeds()
+    }
+  }
 }
 ```
 
-On the first run, Knapshots records the configured compiler output and diagnostics inline and fails the test for review. Run it again to check the result. Later changes produce a focused diff. See [Output and diagnostics](PLUGIN-TESTING.md#output-and-diagnostics) for recording modes and narrower checks.
+If the member is absent or has the wrong type, compilation fails and the test tells you why. The test exercises the compiler plugin rather than comparing a handwritten imitation of its behavior.
 
-## Check a diagnostic
+## Check what the compiler reports
 
-When the outcome matters more than a complete output snapshot, describe the expected behavior:
+When the plugin rejects a declaration, check the diagnostic too:
 
 ```kotlin
 assertCompiler("""
-  @GenerateGreeting fun unsupported() = Unit
+  @Reject class Disallowed
 """) {
   fails()
-  diagnostics { error("Expected a class", line = 1) }
+  diagnostics { error("This declaration is not supported", line = 1) }
 }
 ```
 
-The diagnostic check verifies the message and location, and unexpected errors fail the test. Use `diagnostics()` to record all diagnostics inline instead.
+A diagnostic expectation checks the message and location; unexpected errors fail the test. If you want to review the complete diagnostics rather than match one message, use `diagnostics()` and run the test. Knapshots records the source and diagnostics inline for the next run.
+
+## Record compiler output
+
+An input-only assertion records diagnostics and the FIR or IR captures made available by the configured host:
+
+```kotlin
+assertCompiler("""
+  @AddMember class Example
+""")
+```
+
+Run the test, review the recorded expectations, and run it again. Later changes are compared with those expectations. FIR and IR capture depends on the plugin or host providing those outputs; Knapshots does not invent a compiler expansion. Bytecode capture is opt-in. See [output and diagnostics](PLUGIN-TESTING.md#output-and-diagnostics) for recording modes and focused assertions.
 
 ## Configure the plugin under test
 
-Apply the Knapshots Gradle plugin as shown in [Getting started](GETTING-STARTED.md); compiler assertions are included by default. When this project declares a standard `CompilerPluginRegistrar` service in `src/main/resources/META-INF/services`, Knapshots uses the project's JAR automatically. Otherwise, configure the artifact to load:
+Apply the Knapshots Gradle plugin as shown in [Getting started](GETTING-STARTED.md). Compiler assertions are included by default. If the project declares a standard `CompilerPluginRegistrar` service in `src/main/resources/META-INF/services`, Knapshots can discover its JAR. Otherwise, configure the artifact:
 
 ```kotlin
 knapshots {
@@ -42,6 +64,8 @@ knapshots {
 }
 ```
 
-The example uses the JAR built by this project. For a plugin built elsewhere, point `artifact` at that artifact and ensure its producing task runs before the tests. FIR and IR options are needed only when the plugin supplies those captures. Knapshots can infer the compiler plugin ID from an already-applied compatible Kotlin Gradle plugin. The test runtime classpath is used for types imported by the snippet.
+The FIR and IR options are needed only when your plugin supplies those captures. Each snippet is a separate Kotlin file: its dependencies come from the test runtime classpath, and it needs its own imports when referenced types are in another package. See [compiler and editor details](PLUGIN-TESTING.md) for hosts, version-specific expectations, and bytecode inspection.
 
-[Compiler and editor assertion details](PLUGIN-TESTING.md) covers version-specific snapshots, bytecode, compiler hosts, and the roles of Gradle and IDE plugins.
+A successful compiler test doesn't establish what an IDE displays. To test resolution and diagnostics in an editor, continue with [testing editor behavior](EDITOR.md).
+
+See the [API reference](api/index.md) for the complete declarations.

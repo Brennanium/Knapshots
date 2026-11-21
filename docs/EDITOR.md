@@ -1,26 +1,70 @@
 # Testing editor behavior
 
-A compiler test can show that generated code compiles. An editor test checks what a developer sees while writing source: whether a reference resolves and which diagnostics appear.
+A successful build is reassuring, but it does not tell you everything a developer sees while writing code. Does the editor resolve a generated member? Does it show an error at the right place? An editor test can check those observations from a small piece of source.
+
+## Resolve a reference
+
+Start with an ordinary Kotlin reference:
 
 ```kotlin
-assertEditor("""
-  val name = Person.Paths.name
-""") {
-  reference("Person.Paths.name").resolves()
+import dev.knapshots.testing.editor.assertEditor
+import org.junit.jupiter.api.Test
+
+class EditorTests {
+  @Test fun `resolves a property`() {
+    assertEditor("fun length(value: String) = value.length") {
+      reference("value.length").resolves()
+    }
+  }
 }
 ```
 
-An input-only `assertEditor(source)` records the editor's diagnostics inline. You can also check a specific error with `diagnostics { error("…", line = 1) }`. Unexpected errors fail unless included in the expectations.
+The imported-project host creates a temporary project, opens the source in an isolated IDE, and asks the editor to inspect the reference. The test fails if it cannot resolve or if an unexpected error appears. You describe the source and expectation; the host manages the project and IDE session.
 
-## Try an editor assertion
+Enable editor assertions with `knapshots { editor { } }`, then select an IDE and configure the plugin under test. The [editor setup guide](COMPATIBILITY.md#editor-assertions-in-junit) explains what can be inferred and what must be supplied. Knapshots' release-shaped runner has been tested with its adapter bundled; the first release is still being prepared.
 
-Apply the Knapshots Gradle plugin and enable editor assertions with `knapshots { editor { } }`. Configure the Gradle plugin under test and its IDE integration once for the test project. The [editor setup guide](COMPATIBILITY.md#editor-assertions-in-junit) shows the current configuration and which settings are inferred.
+## Check generated declarations
 
-The full imported-project host currently needs an IDE-compatible adapter archive. The adapter is not published yet. The optional [lightweight fixture](PLUGIN-TESTING.md#lightweight-intellij-fixtures) runs against an IntelliJ test fixture without importing a full project.
+The same assertion becomes especially useful for compiler plugins: compilation may succeed even when the IDE cannot see a generated declaration. Given a plugin that adds `addedMember()` to `@AddMember` classes, you can test what the IDE sees:
+
+```kotlin
+assertEditor(
+  source = """
+    @AddMember class Example
+    val model = Example()
+    val value = model.addedMember()
+  """,
+) {
+  reference("model.addedMember").resolves()
+}
+```
+
+The test project must be configured to load the plugin and its IDE integration. The snippet is a separate Kotlin file, so include imports in it when its annotation or other types are in another package. If a generated declaration becomes available asynchronously, use `awaitReferences` to wait for it before inspecting the source:
+
+```kotlin
+assertEditor(source, awaitReferences = setOf("model.addedMember")) {
+  reference("model.addedMember").resolves()
+}
+```
+
+Readiness conditions are separate from assertions. Use them for references expected to resolve, not for a reference you are testing as unresolved.
+
+## Check what the editor reports
+
+An input-only `assertEditor(source)` records the editor's diagnostics inline. Review the snapshot and rerun the test to compare it. For a focused check, assert a message and an unresolved reference:
+
+```kotlin
+assertEditor("fun read(value: String) = value.missing") {
+  diagnostics { error("Unresolved reference", line = 1) }
+  reference("value.missing").isUnresolved()
+}
+```
+
+Unexpected errors fail by default. Diagnostic snapshots, compiler diagnostics, and editor observations are described in [output and diagnostics](PLUGIN-TESTING.md#output-and-diagnostics).
 
 ## Check a quick fix
 
-In a lightweight fixture, record the result of each offered fix independently:
+In the optional lightweight IntelliJ fixture, you can record the results of different quick fixes independently:
 
 ```kotlin
 assertEditor(source) {
@@ -33,6 +77,8 @@ assertEditor(source) {
 }
 ```
 
-Each fix starts with the original source. Recording writes the fixed-source snapshots and, unless you specify diagnostics separately, the diagnostic snapshot together. A missing or ambiguous description fails; use `line = 2` to restrict the search to one diagnostic line. [IDE build expectations](PLUGIN-TESTING.md#expectations-for-ide-builds) let a test account for changes in fix descriptions or output.
+Each fix starts with the original source. Recording writes the fixed-source snapshots and, unless diagnostics are specified separately, the diagnostic snapshot together. A missing or ambiguous description fails; use `line = 2` to restrict the search to one diagnostic line.
 
-Quick-fix support is experimental. It currently finds actions at diagnostic locations in the light fixture and snapshots the primary file only. The imported-project host and multi-file quick fixes are not supported yet. IntelliJ quick fixes are distinct from Kotlin compiler diagnostics.
+Quick-fix support is experimental: it finds actions at diagnostic locations in the lightweight fixture and snapshots the primary file only. Imported-project and multi-file quick fixes are not supported yet. See [IDE build expectations](PLUGIN-TESTING.md#expectations-for-ide-builds) for version-specific editor results.
+
+See the [API reference](api/index.md) for the complete declarations.

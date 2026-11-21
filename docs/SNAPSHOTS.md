@@ -1,10 +1,12 @@
 # Snapshot testing
 
-A snapshot captures a value in a form you can compare. For text, `assertSnapshot` checks the captured string against an expected string:
+A snapshot test compares a value in a form that is easy to read. Instead of checking each part of a generated message separately, compare the complete text:
 
 ```kotlin
 import dev.knapshots.testing.snapshot.assertSnapshot
 import dev.knapshots.testing.snapshot.textSnapshotting
+
+val greeting = "Hello, Ada!"
 
 assertSnapshot(
   value = greeting,
@@ -13,7 +15,7 @@ assertSnapshot(
 )
 ```
 
-If the text changes, the failure shows the changed lines and their surrounding context:
+If the greeting changes, the assertion fails with the changed lines and their context:
 
 ```diff
 − expected / + actual
@@ -22,20 +24,32 @@ If the text changes, the failure shows the changed lines and their surrounding c
 + Hello, Grace!
 ```
 
-Trailing spaces, tabs, carriage returns, and a missing final newline are made visible in the diff. Very large changed sections use a bounded comparison and may be less compact.
+That same comparison works for a generated source file, a diagnostic, or any other text. Trailing whitespace, tabs, carriage returns, and a missing final newline are made visible. Large changes use a bounded comparison and may produce a less compact diff.
 
-## Snapshot other values
+This basic `assertSnapshot` compares against the value you provide in memory; it does not create or update a file. Compiler, KSP, and editor assertions build on the same idea and can [record expectations inline](PLUGIN-TESTING.md#output-and-diagnostics).
 
-A `Snapshotting<Value, Format>` strategy turns a value into a comparable format. Adapt an existing strategy with `pullback`:
+## Snapshot your own values
+
+A `Snapshotting<Value, Format>` strategy describes how to capture a value and compare its representation. You can adapt an existing text strategy to another type:
 
 ```kotlin
-val lines = textSnapshotting.pullback<List<String>> { values ->
-  values.joinToString("\n")
+data class Report(val title: String, val items: List<String>)
+
+val reportSnapshotting = textSnapshotting.pullback<Report> { report ->
+  (listOf(report.title) + report.items).joinToString("\n")
 }
 
-assertSnapshot(listOf("Ada", "Grace"), "Ada\nGrace", lines)
+val report = Report("Build", listOf("Compiled", "Tested"))
+
+assertSnapshot(
+  value = report,
+  expected = "Build\nCompiled\nTested",
+  using = reportSnapshotting,
+)
 ```
 
-You can also supply a `Diffing<Format>` to define how another format is compared. Knapshots currently supplies a text strategy; automatic structured-value formatting is not included.
+The assertion now compares the same readable representation each time. To define a different comparison, construct a `Diffing<Format>` and use it in a `Snapshotting` strategy. Knapshots currently supplies text comparison; it does not automatically format arbitrary objects or record image snapshots.
 
-Compiler, KSP, and editor assertions build on these comparisons and can [record snapshots inline](PLUGIN-TESTING.md#output-and-diagnostics).
+Continue with [testing a KSP processor](KSP-TESTING.md) to see how Knapshots records generated source alongside a test.
+
+See the [API reference](api/index.md) for the complete declarations.

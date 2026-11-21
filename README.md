@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test
 class GreetingProcessorTest {
   @Test fun `generates a greeting`() {
     assertKsp("""
-      @GenerateGreeting class Person
+      @AddGreeting class Example
     """)
   }
 }
@@ -26,13 +26,13 @@ On the first run, Knapshots records generated source and diagnostics inline and 
 ```diff
 − expected / + actual
 @@ -1,3 +1,3 @@
-  object PersonGreeting {
-−   fun greet() = "Hello, Person!"
-+   fun greet() = "Welcome, Person!"
+  object ExampleGreeting {
+−   fun greet(): String = "Hello, Example!"
++   fun greet(): String = "Welcome, Example!"
   }
 ```
 
-Use `assertCompiler` to check a compiler plugin's output and diagnostics, `assertEditor` to check what an IDE reports, and `assertSnapshot` to compare a value using a snapshot strategy. See the [documentation](#documentation) for examples and setup.
+This example assumes a processor that generates the greeting; your test records the output of your own processor. Use `assertCompiler` to check a compiler plugin's output and diagnostics, `assertEditor` to check what an IDE reports, and `assertSnapshot` to compare a value using a snapshot strategy. See the [documentation](#documentation) for examples and setup.
 
 ## Installation
 
@@ -50,6 +50,8 @@ plugins {
 The plugin adds snapshots, compiler assertions, and KSP assertions to the test classpath. Select particular features with `knapshots { snapshots(); compiler(); ksp() }`, or enable editor assertions with `knapshots { editor { } }`. See [Getting started](docs/GETTING-STARTED.md) for selective setup and editor requirements.
 
 ## Documentation
+
+The [documentation site](https://brennanium.github.io/Knapshots/) will be available after its first deployment. The guides are also available in this repository:
 
 - [Getting started](docs/GETTING-STARTED.md)
 - [Snapshot testing](docs/SNAPSHOTS.md)

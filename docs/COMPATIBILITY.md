@@ -11,17 +11,6 @@ These tasks are experimental and currently require project-provided drivers. Com
 
 Compiler and editor compatibility are independent dimensions. Compiler compatibility invokes the configured project driver for each selected Kotlin version and reports its result. The driver owns the choice and reporting of JVM, Native, and consumer tests. Editor compatibility resolves an Android Studio release, verifies its official download checksum, and invokes the configured editor driver. Its report records the actual IDE build; when KEFS discovery is enabled it also records the IDE compiler version. A local IDE override must match the selected build.
 
-The existing KPaths implementation is the migration reference:
-
-- `scripts/verify-compiler-compatibility.py` resolves Kotlin selectors, runs project regression
-  drivers, and reports JVM and optional Native results separately.
-- `scripts/verify-android-studio-version.py` resolves IDE releases, verifies downloads, identifies
-  the bundled Kotlin compiler, and invokes a project driver.
-- Its KEFS driver discovers a compatible Marketplace release and exercises enabled, disabled,
-  and diagnostic scenarios. KEFS is optional: a custom IDE plugin can provide another driver.
-- `.github/workflows/ide-compatibility.yml` runs version entries on Linux and macOS, provisions
-  Xvfb on Linux, and collects machine-readable results and logs.
-
 Apply `io.github.brennanium.knapshots` and configure the executable drivers:
 
 ```kotlin
@@ -38,9 +27,7 @@ The compiler driver receives `--kotlin-version <resolved version>` and, when sel
 
 The task writes `build/reports/knapshots/editor-compatibility.json` with the resolved release, result, and any selected KEFS/compiler versions. Its opt-in KEFS discovery selects a compatible Marketplace release and reads its mapping for Android Studio's special compiler versions; the driver remains responsible for installing/configuring KEFS and its compiler plugin.
 
-Knapshots' imported-project smoke test has passed on Ubuntu/Xvfb and macOS CI using Android Studio 2026.2.2.8. A separate local integration uses Knapshots' editor host to test a KPaths consumer with KEFS enabled, disabled, and with an intentional Kotlin error; those scenarios have also passed on Ubuntu and macOS CI. KPaths still prepares its own artifacts for this test. Knapshots provides an embedded JVM compiler host; its KPaths integration is still experimental. Selecting an IDE does not itself make an adapter or compiler plugin compatible with its bundled compiler.
-
-Keep version selection, distribution resolution, platform launch, and project-specific assertions as distinct components. The same tasks should work locally and on CI, with reports identifying resolved versions and distinguishing failures from checks that were not run. Preserve the KPaths scripts until an independent consumer verifies equivalent behavior.
+The compatibility matrix tests a specific candidate against specific versions. A successful result records the selected IDE build and does not imply that every release in the same family is compatible. Quail 4 and Rabbit 1 and 2 have passed the bundled-adapter matrix; the Quail run currently uses an experimental refresh, so release support is still being finalized. Stingray has passed exploratory local tests without KEFS, but its KEFS integration is not yet verified.
 
 ## Collecting scenario reports
 
@@ -96,8 +83,8 @@ KEFS is the first IDE plugin integration exercised by Knapshots. The temporary p
 
 With KEFS' default lookup, the build and IDE JARs must use the same Maven group and artifact name so KEFS can associate them. They are different builds: the build JAR targets the project's Kotlin compiler, while the IDE JAR targets the IDE's bundled Kotlin compiler. The IDE repository's versions combine the IDE Kotlin compiler version and library version. For example, with library version `0.1.0` and IDE compiler version `2.4.20-ij262-52`, the IDE artifact version is `2.4.20-ij262-52-0.1.0`. A different artifact name needs a verified mapping; specifying a different name alone does not make KEFS match it.
 
-The compatibility orchestrator supplies the selected IDE and, when KEFS is enabled, its downloaded archive to the editor driver. The direct launcher installs the bundled Knapshots adapter and KEFS in an isolated IDE sandbox. An explicit `adapterArchive` can override the bundle. The test project's Gradle wrapper is used by default. The direct launcher has passed a KPaths Android Studio test with the adapter and wrapper outside the Knapshots checkout.
+The compatibility orchestrator supplies the selected IDE and, when KEFS is enabled, its downloaded archive to the editor driver. The direct launcher installs the bundled Knapshots adapter and KEFS in an isolated IDE sandbox. An explicit `adapterArchive` can override the bundle. The test project's Gradle wrapper is used by default. The direct launcher has also been exercised from a separate consumer project.
 
-The bundled adapter has been tested in a release-shaped local Maven artifact; publishing it is still pending. The previous Gradle-based launcher remains available through `knapshots.ideRunnerRoot`. The KPaths compatibility driver builds the adapter for its selected IDE and reuses it for all scenarios; it passes project configuration through Gradle test properties.
+The bundled adapter has been tested in a release-shaped local Maven artifact; publishing it is still pending. The previous Gradle-based launcher remains available through `knapshots.ideRunnerRoot`. Project-specific drivers can prepare their compiler-plugin artifacts and pass configuration to their tests.
 
 The provider is initialized only when a test calls `assertEditor`. Without the compatibility plugin, enable JUnit's `junit.jupiter.extensions.autodetection.enabled` setting yourself.

@@ -1,23 +1,28 @@
 # Knapshots
 
-Test the code your Kotlin tools produce, the diagnostics they report, and what developers see in their editor.
+Test the code your Kotlin tools produce—and what developers see when they use those tools.
+
+Suppose a processor generates a greeting for an annotated class. Start a test with the source it should process:
 
 ```kotlin
-assertCompiler("""
-  @GenerateGreeting class Person
-""")
+@Test fun `generates a greeting`() {
+  assertKsp("""
+    @AddGreeting class Example
+  """)
+}
 ```
 
-Run the test to record the available compiler output and diagnostics inline. Review the result, then run it again to check future changes. The same input-first workflow is available for [KSP processors](KSP-TESTING.md) and [editor diagnostics](EDITOR.md).
+Run the test and Knapshots records the generated source and diagnostics alongside it. Review the result, then run the test again. If a later change alters the generated code, the test shows a focused difference. You can check a whole output without writing a separate assertion for each declaration.
 
-Knapshots also compares ordinary values using [snapshot strategies](SNAPSHOTS.md), and can inspect generated JVM bytecode. When a snapshot changes, the failure shows the relevant lines with context.
+The same idea scales from a [simple text comparison](SNAPSHOTS.md) to [compiler diagnostics](COMPILER.md), [KSP-generated files](KSP-TESTING.md), and even [what an actual IDE resolves and highlights](EDITOR.md). Start with the behavior you want to observe; add more detail when the test needs it.
 
-## Choose what to test
+## Explore
 
-- **[Snapshots](SNAPSHOTS.md)** compare a value with an expected representation.
-- **[Compiler assertions](COMPILER.md)** check compilation, diagnostics, and compiler plugin output.
-- **[KSP assertions](KSP-TESTING.md)** check generated source and diagnostics from a processor.
-- **[Editor assertions](EDITOR.md)** check diagnostics and reference resolution in an IDE.
-- **[Compatibility testing](COMPATIBILITY.md)** runs a project's checks against selected Kotlin and IDE versions.
+- **[Get started](GETTING-STARTED.md):** add Knapshots and write your first test.
+- **[Snapshot values](SNAPSHOTS.md):** compare text and adapt a strategy to your own types.
+- **[Test compiler plugins](COMPILER.md):** check compilation, diagnostics, and available compiler output.
+- **[Test KSP processors](KSP-TESTING.md):** record generated source and diagnostics, and run generated code.
+- **[Test editor behavior](EDITOR.md):** check references and diagnostics in an IDE.
+- **[Test compatibility](COMPATIBILITY.md):** run your checks against selected Kotlin and IDE versions.
 
-Start with [Getting started](GETTING-STARTED.md) to add Knapshots to a test project. Knapshots is based on Point-Free's [SnapshotTesting](https://github.com/pointfreeco/swift-snapshot-testing) and [MacroTesting](https://github.com/pointfreeco/swift-macro-testing).
+Knapshots is inspired by Point-Free's [SnapshotTesting](https://github.com/pointfreeco/swift-snapshot-testing) and [MacroTesting](https://github.com/pointfreeco/swift-macro-testing). Their approach to expressive, reviewable tests shaped this library.

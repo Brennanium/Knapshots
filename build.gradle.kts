@@ -83,7 +83,7 @@ dokka {
 }
 
 dependencies {
-  listOf("knapshots-snapshots", "knapshots-compiler", "knapshots-compiler-gradle", "knapshots-bytecode", "knapshots-ksp", "knapshots-editor", "knapshots-editor-junit", "knapshots-ide-runner", "knapshots-compatibility", "knapshots-gradle-plugin").forEach {
+  listOf("knapshots-snapshots", "knapshots-junit", "knapshots-compiler", "knapshots-compiler-gradle", "knapshots-bytecode", "knapshots-ksp", "knapshots-editor", "knapshots-editor-junit", "knapshots-ide-runner", "knapshots-compatibility", "knapshots-gradle-plugin").forEach {
     dokka(project(":$it"))
   }
 }

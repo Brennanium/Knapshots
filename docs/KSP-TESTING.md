@@ -1,22 +1,77 @@
 # Testing KSP processors
 
-`knapshots-ksp` runs a processor against Kotlin source and can compare its generated Kotlin and Java files as one inline snapshot. The snapshot includes each relative file name, so a rename or an unexpected additional source fails the assertion.
+A processor may generate several declarations from a single annotation. A test can check all of that output without opening the generated files or writing an assertion for each declaration.
+
+Suppose your processor generates a greeting object for a class annotated with `@AddGreeting`. Start with the source it should process:
 
 ```kotlin
 import dev.knapshots.testing.ksp.assertKsp
+import org.junit.jupiter.api.Test
 
-@Test fun `generates a catalog`() {
-  assertKsp("""
-    @GenerateCatalog data class Person(val name: String)
-  """)
+class GreetingProcessorTest {
+  @Test fun `generates a greeting`() {
+    assertKsp("""
+      @AddGreeting class Example
+    """)
+  }
 }
 ```
 
-The first run records generated source and diagnostics inline, then fails so you can review and rerun. Missing snapshots record by default. Use `record = SnapshotRecording.NONE` to compare without writing, or select `failed` or `all` for re-recording. The Knapshots Gradle plugin's `recording` setting applies to compiler, KSP, and editor assertions together. `generated(SnapshotExpectation(...))` supports compiler-version overrides, as does the existing `generated = SnapshotExpectation(...)` parameter. Set `knapshots.ksp.recordVersion=true` to record a version-specific override for an existing default snapshot.
+Run the test. Knapshots runs the processor in a temporary Kotlin project, records the generated source and diagnostics in the test, and fails so you can review the result. For example, the recorded assertion includes expectations like these:
 
-Apply the Knapshots Gradle plugin in the processor project. If the project declares a standard `SymbolProcessorProvider` service in `src/main/resources/META-INF/services`, Knapshots uses its JAR and runtime dependencies automatically. It also supplies Gradle TestKit and uses the test runtime classpath for types imported by the snippet.
+```kotlin
+generated("""
+  // FILE: kotlin/ExampleGreeting.kt
 
-If the processor is in a different project, or its service is generated instead of declared in the standard location, provide its artifact and runtime dependencies explicitly:
+  object ExampleGreeting {
+    fun greet(): String = "Hello, Example!"
+  }
+  """)
+diagnostics { snapshot("") }
+```
+
+Here the empty diagnostic snapshot means the processor reported no diagnostics. The recorded expectation includes each generated file's path as well as its contents. Run the test again to compare them. A changed declaration, a renamed file, or an unexpected extra file now produces a failure with a diff. The output above is from an example processor; your snapshot contains whatever your own processor generates.
+
+## Check a diagnostic
+
+Generated source is only half of the contract. If an annotation is used on the wrong declaration, the processor might report an error. You can check that message and its location without specifying every other detail:
+
+```kotlin
+assertKsp("""
+  @AddGreeting fun unsupported() = Unit
+""") {
+  fails()
+  diagnostics { error("@AddGreeting requires a class", line = 1) }
+}
+```
+
+`fails()` checks the compilation outcome. The diagnostic expectation checks the message and line; an unexpected error fails the assertion. A line without a file refers to the first source. Use `file = "Other.kt"` for a diagnostic in an additional source file.
+
+When the complete diagnostic is the important result, write `diagnostics()` and run the test. Knapshots records the source and diagnostics inline. Use `diagnostics { snapshot() }` to start with the block explicitly. The [recording guide](PLUGIN-TESTING.md#output-and-diagnostics) explains how to re-record an expectation.
+
+## Run generated code
+
+A snapshot can show what a processor wrote; executing the result checks that the generated code also works with its caller:
+
+```kotlin
+assertKsp(
+  source = """
+    @AddGreeting class Example
+    fun main() { check(ExampleGreeting.greet() == "Hello, Example!") }
+  """,
+  mainClass = "MainKt",
+) {
+  succeeds()
+}
+```
+
+The temporary project compiles the generated source with the input and runs the named entry point. Use the fully qualified class name when the file declares a package. Execution is checked separately from compilation; `executionSucceeds = false` expects the entry point to fail.
+
+## Supply the processor
+
+The [getting-started setup](GETTING-STARTED.md) includes KSP assertions by default. When the project registers a `SymbolProcessorProvider` through the standard service file, the Gradle plugin can discover its JAR and runtime dependencies. Each snippet is a separate Kotlin file: its dependencies come from the test runtime classpath, and it needs its own imports when referenced types are in another package.
+
+If the processor is in another project, provide its artifact and runtime dependencies:
 
 ```kotlin
 val processorUnderTest by configurations.creating
@@ -32,36 +87,17 @@ knapshots {
 }
 ```
 
-Knapshots takes the KSP version from `libs.versions.ksp` when available, otherwise it uses the version tested with Knapshots. Set `version` inside `ksp { ... }` to override it. The test Kotlin version comes from `libs.versions.kotlin` when available, otherwise it uses Knapshots' compiler version.
+Knapshots takes the KSP version from `libs.versions.ksp` when available; otherwise it uses the version tested with Knapshots. Set `version` inside `ksp { ... }` to override it. The test Kotlin version comes from the applied Kotlin plugin or version catalog when available.
 
-For a custom integration, register one `KspHostProvider` service or pass a `GradleKspHost` explicitly. The `knapshots.ksp.version`, `knapshots.ksp.processorClasspath`, and `knapshots.ksp.classpath` system properties remain available when configuring a host without the Gradle plugin.
+## Add files and dependencies
 
-For an outcome-only test, use `fails()` or `succeeds()`. To record only diagnostics, use the same diagnostics DSL as compiler and editor tests:
+A processor often needs to inspect types defined elsewhere. `additionalSources` supplies more named source files in the same compilation. `dependencies` supplies separately compiled JVM modules, allowing the processor to inspect their binary metadata. `processorProjects` can build and register test-owned processors. The [test fixtures guide](TEST-FIXTURES.md) describes how Knapshots exercises these cases.
 
-```kotlin
-assertKsp("""@GenerateCatalog class Example""") {
-  diagnostics()
-}
-```
+The built-in host collects generated Kotlin and Java sources. It does not yet snapshot generated resources or model arbitrary multiplatform Gradle projects.
 
-Recording replaces `diagnostics()` with a snapshot block. Use `diagnostics { snapshot() }` to start with the block explicitly, or check a specific message with `diagnostics { error("Expected an eligible declaration", line = 1) }`. Recording generated source and diagnostics together is atomic: if either rewrite fails, neither is written. Place snapshot calls on separate lines so their source locations are unambiguous.
+## Expectations for different compiler versions
 
-`additionalSources` accepts named `KspSource` files. Use `dependencies` to compile a separate JVM module before processing the main source; KSP sees that module's binary metadata. For a test-owned processor, `processorProjects` accepts sources and provider class names, builds the processor, and registers its service descriptor. Both kinds of projects use the configured classpaths.
-
-Set `mainClass` to execute the compiled fixture after processing. The assertion checks compilation and execution independently; set `executionSucceeds = false` when testing an expected runtime failure.
-
-The existing `expectedDiagnostics` and `diagnostics` parameters remain available for structured diagnostic checks and raw-output substring checks. KSP parses Kotlin and processor command-line diagnostics; unrecognized output remains available as raw text. Diagnostics with a line but no file in the trailing block refer to the first source file.
-
-The built-in host uses temporary Gradle JVM projects, resolves the supplied Kotlin and KSP versions, and cleans them up afterwards. It does not yet cover arbitrary Gradle project configuration, multiplatform compilations, or snapshotting non-source outputs.
-
-The KPaths checkout includes real-processor integration tests when `-Pknapshots.checkout=/path/to/Knapshots` is set. They exercise generated source, processor diagnostics, binary dependencies, runtime execution, and a separately built processor project.
-
-Knapshots tests `assertKsp` against a [test-only processor](TEST-FIXTURES.md) in its own repository. It produces actual generated source and diagnostics without requiring a KPaths checkout.
-
-
-## Version-specific expectations
-
-KSP supports the same snapshot version selectors and placeholder recording as compiler assertions:
+When a processor's output differs between Kotlin versions, record a shared expectation and version-specific alternatives:
 
 ```kotlin
 assertKsp(source) {
@@ -76,4 +112,6 @@ assertKsp(source) {
 }
 ```
 
-Only the placeholder matching the Kotlin version under test is recorded. A top-level `default { ... }` groups default expectations and `versioned("2.5.*") { ... }` overrides the generated output, diagnostics, or outcome individually. See [version-specific compiler expectations](PLUGIN-TESTING.md#expectations-for-different-kotlin-versions) for selection and recording rules. These selectors use the Kotlin compiler version, not the KSP processor version.
+A recording run fills only the placeholder selected by the compiler running the test. Unselected placeholders remain available for later runs. [Compiler and editor details](PLUGIN-TESTING.md#expectations-for-different-kotlin-versions) explains selector precedence and how to group version-specific expectations.
+
+See the [API reference](api/index.md) for the complete declarations.

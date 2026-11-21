@@ -1,4 +1,4 @@
-# Testing compiler plugins
+# Compiler and editor details
 
 A Kotlin compiler plugin can participate in both a Gradle build and an IDE. Naming those pieces clearly helps readers understand which part a test exercises:
 
@@ -10,8 +10,6 @@ A Kotlin compiler plugin can participate in both a Gradle build and an IDE. Nami
 | IDE plugin | Makes the compiler plugin's behavior available in the IDE. It might be provided through KEFS or by a standalone IDE plugin. | Describe the mechanism, for example “IDE plugin through KEFS” |
 
 These are suggested names, not naming requirements. A Gradle plugin ID and a Kotlin compiler plugin ID can have different names and are not Maven coordinates. A Maven coordinate identifies the JAR; the compiler plugin ID identifies the plugin after Kotlin loads it. Versions are supplied separately when resolving the JAR.
-
-KPaths is one example: its experimental Gradle plugin ID is `dev.kpaths.gradle-plugin`, its compiler plugin ID is `dev.kpaths.compiler-plugin`, and its compiler artifact is `io.github.brennanium:kpaths-compiler-plugin-jvm`. KPaths supplies an IDE-compatible build through KEFS. The two JARs are built for different Kotlin compilers, but KPaths gives them the same Maven group and artifact name because KEFS' default lookup matches the build JAR's artifact name. They live in separate repositories; the IDE artifact's version includes both the IDE Kotlin compiler version and the KPaths version. See the [KPaths repository](https://github.com/Brennanium/KPaths) for its implementation.
 
 ## What each assertion needs
 
@@ -78,7 +76,7 @@ For inline compiler, KSP, and editor assertions, recording modes are `missing` (
 
 A host can use `temporaryCompilerHost` to receive a fresh temporary working directory for each compilation; Knapshots removes it when the host finishes. A caller-supplied directory is a possible future override for inspecting output or preparing project files. Its ownership, existing-file behavior, and cleanup rules are not defined yet.
 
-This setup is experimental and requires the Knapshots Gradle plugin and compiler module. Knapshots' own tests use a small [internal compiler plugin](TEST-FIXTURES.md) to exercise diagnostics, FIR/IR phase observations, IR transformation, inline recording, bytecode, and both compiler hosts. KPaths also provides an opt-in cross-project integration test against a separate real compiler plugin.
+This setup is experimental and requires the Knapshots Gradle plugin and compiler module. Knapshots' own tests use a small [internal compiler plugin](TEST-FIXTURES.md) to exercise diagnostics, FIR/IR phase observations, IR transformation, inline recording, bytecode, and both compiler hosts. A separate consumer test exercises an independently built compiler plugin.
 
 ## Expectations for different Kotlin versions
 

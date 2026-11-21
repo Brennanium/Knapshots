@@ -71,11 +71,12 @@ To manage dependencies manually, set `automaticallyAddDependencies.set(false)` a
 
 ## Test a compiler plugin
 
-When the project under test registers a `CompilerPluginRegistrar` using the standard service file, Knapshots can discover its JAR. A focused assertion can check whether source compiles:
+When the project under test registers a `CompilerPluginRegistrar` using the standard service file, Knapshots can discover its JAR. For a plugin that adds `addedMember()`, a focused assertion can check whether source compiles:
 
 ```kotlin
 assertCompiler("""
-  @GenerateGreeting class Person
+  @AddMember class Example
+  fun use() = Example().addedMember()
 """) {
   succeeds()
 }
@@ -85,11 +86,11 @@ Use [compiler assertions](COMPILER.md) to record available plugin output and dia
 
 ## Test a KSP processor
 
-If the project registers a `SymbolProcessorProvider` in the standard service file, Knapshots discovers its JAR and runtime dependencies. With KSP included in the selected features, write:
+If the project registers a `SymbolProcessorProvider` in the standard service file, Knapshots discovers its JAR and runtime dependencies. For a processor that handles `@AddGreeting`, write:
 
 ```kotlin
 assertKsp("""
-  @GenerateGreeting class Person
+  @AddGreeting class Example
 """)
 ```
 
