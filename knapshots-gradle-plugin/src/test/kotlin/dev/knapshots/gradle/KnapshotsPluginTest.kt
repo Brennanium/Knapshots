@@ -12,7 +12,7 @@ class KnapshotsPluginTest {
     Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"")
     val cases = listOf(
       Triple("", "knapshots-snapshots,knapshots-compiler,knapshots-ksp", ""),
-      Triple("recording.set(\"none\")", "knapshots-snapshots,knapshots-compiler,knapshots-ksp", ""),
+      Triple("recording.set(dev.knapshots.testing.snapshot.SnapshotRecording.NONE)", "knapshots-snapshots,knapshots-compiler,knapshots-ksp", ""),
       Triple("snapshots()", "knapshots-snapshots", ""),
       Triple("compiler(); ksp()", "knapshots-compiler,knapshots-ksp", ""),
       Triple("ksp { version.set(\"2.3.10\") }", "knapshots-ksp", ""),
@@ -40,4 +40,26 @@ class KnapshotsPluginTest {
       assertContains(result.output, "FEATURE_SELECTION_OK")
     }
   }
+  @Test fun `recording enum and command-line property use the same mode`(@TempDir dir: Path) {
+    Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"")
+    fun run(setting: String, property: String?, expected: String) {
+      Files.writeString(dir.resolve("build.gradle.kts"), """
+        import dev.knapshots.testing.snapshot.SnapshotRecording
+        plugins { java; id("io.github.brennanium.knapshots") }
+        knapshots { automaticallyAddDependencies.set(false); $setting }
+        tasks.register("inspect") { doLast {
+          val args = tasks.named<Test>("test").get().jvmArgumentProviders.flatMap { it.asArguments() }
+          check("-Dknapshots.compiler.record=$expected" in args)
+          check("-Dknapshots.ksp.record=$expected" in args)
+          check("-Dknapshots.editor.record=$expected" in args)
+        } }
+      """.trimIndent())
+      val args = listOf("inspect") + listOfNotNull(property)
+      GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath().withArguments(args).build()
+    }
+    run("recording.set(SnapshotRecording.ALL)", null, "all")
+    run("", "-Pknapshots.recording=FAILED", "failed")
+    run("recording.set(SnapshotRecording.NONE)", "-Pknapshots.recording=all", "all")
+  }
+
 }

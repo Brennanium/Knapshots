@@ -1,5 +1,6 @@
 package dev.knapshots.gradle
 
+import dev.knapshots.testing.snapshot.SnapshotRecording
 import dev.knapshots.testing.compatibility.CompilerCompatibility
 import dev.knapshots.testing.compatibility.CompilerCompatibilityDriver
 import dev.knapshots.testing.compatibility.CompatibilityResult
@@ -61,13 +62,21 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       }
     }
     val editorProject = project.extensions.create("knapshots", KnapshotsExtension::class.java)
-    editorProject.recording.convention(project.providers.gradleProperty("knapshots.recording"))
+    val recordingOverride = project.providers.gradleProperty("knapshots.recording").map { value ->
+      try { SnapshotRecording.valueOf(value.uppercase(java.util.Locale.ROOT)) }
+      catch (error: IllegalArgumentException) {
+        throw IllegalArgumentException("Invalid knapshots.recording value '$value'; choose none, missing, failed, or all.", error)
+      }
+    }
+    editorProject.recording.convention(recordingOverride)
     editorProject.recordCompilerVersion.convention(project.providers.gradleProperty("knapshots.recordCompilerVersion").map { it.toBooleanStrict() })
     editorProject.wrapperRoot.convention(project.rootProject.layout.projectDirectory)
     editorProject.ksp.version.convention(versionProperties.getProperty("kspVersion"))
     // Resolve project-derived defaults after the build script configures its plugins. Store values,
     // not Project objects, in the test argument provider so configuration caching remains possible.
     project.afterEvaluate {
+      // A project property provides an invocation-level override of the build-script default.
+      if (recordingOverride.isPresent) editorProject.recording.set(recordingOverride)
       project.extensions.findByType(GradlePluginDevelopmentExtension::class.java)
         ?.plugins?.mapNotNull { it.id?.takeIf(String::isNotBlank) }?.singleOrNull()
         ?.let { editorProject.gradlePlugin.id.convention(it) }

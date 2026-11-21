@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
   implementation(project(":knapshots-compatibility"))
+  implementation(project(":knapshots-snapshots"))
   testImplementation(kotlin("test"))
   testImplementation("org.jetbrains.kotlin:kotlin-gradle-plugin-api:${libs.versions.kotlin.get()}")
   testImplementation(libs.junit.jupiter)

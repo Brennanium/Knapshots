@@ -1,5 +1,6 @@
 package dev.knapshots.gradle
 
+import dev.knapshots.testing.snapshot.SnapshotRecording
 import org.gradle.api.Action
 import org.gradle.api.model.ObjectFactory
 import javax.inject.Inject
@@ -90,7 +91,7 @@ public abstract class KnapshotsExtension @Inject constructor(objects: ObjectFact
   public abstract val kotlinVersion: Property<String>
   public abstract val dependencies: ListProperty<String>
   /** Default inline snapshot recording mode: none, missing, failed, or all. */
-  public abstract val recording: Property<String>
+  public abstract val recording: Property<SnapshotRecording>
   /** Record a compiler-version override rather than replacing the shared snapshot. */
   public abstract val recordCompilerVersion: Property<Boolean>
 }
@@ -103,7 +104,7 @@ internal class EditorProjectArguments(
 ) : CommandLineArgumentProvider {
   // Keep only Gradle providers, not the decorated extension or its owning project.
   @get:Internal val editorValues = mapOf(
-    "record" to config.recording,
+    "record" to config.recording.map { it.name.lowercase(java.util.Locale.ROOT) },
     "runnerRoot" to config.runnerRoot.map { it.asFile.absolutePath },
     "wrapperRoot" to config.wrapperRoot.map { it.asFile.absolutePath },
     "adapterArchive" to config.adapterArchive.map { it.asFile.absolutePath },
@@ -126,11 +127,11 @@ internal class EditorProjectArguments(
     "pluginId" to config.compilerPlugin.id,
     "firOption" to config.compilerPlugin.firOption,
     "irOption" to config.compilerPlugin.irOption,
-    "record" to config.recording,
+    "record" to config.recording.map { it.name.lowercase(java.util.Locale.ROOT) },
     "recordVersion" to config.recordCompilerVersion.map { it.toString() },
   )
   @get:Internal val kspValues = mapOf(
-    "record" to config.recording,
+    "record" to config.recording.map { it.name.lowercase(java.util.Locale.ROOT) },
     "recordVersion" to config.recordCompilerVersion.map { it.toString() },
     "version" to config.ksp.version,
     "kotlinVersion" to config.kotlinVersion,

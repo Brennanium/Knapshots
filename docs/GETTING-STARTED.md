@@ -42,11 +42,13 @@ tasks.test { useJUnitPlatform() }
 By default the plugin adds snapshots, compiler assertions, and KSP assertions to the test classpath. To choose only some of these, call the desired functions. The first explicit selection replaces the default set:
 
 ```kotlin
+import dev.knapshots.testing.snapshot.SnapshotRecording
+
 knapshots {
   snapshots()
   compiler()
   // ksp() can be selected too
-  recording.set("none")
+  recording.set(SnapshotRecording.NONE)
 }
 ```
 

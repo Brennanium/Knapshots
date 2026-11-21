@@ -15,7 +15,7 @@ class EditorCompatibilityPluginTest {
     Files.writeString(dir.resolve("build.gradle.kts"), """
       plugins { java; id("io.github.brennanium.knapshots.compatibility") }
       knapshots {
-        recording.set("missing")
+        recording.set(dev.knapshots.testing.snapshot.SnapshotRecording.MISSING)
         recordCompilerVersion.set(true)
         ksp { processorClasspath.from(files("compiler.jar")) }
         compilerPlugin {
@@ -75,7 +75,7 @@ class EditorCompatibilityPluginTest {
           firOption.set("firSnapshot")
           irOption.set("irSnapshot")
         }
-        recording.set("missing")
+        recording.set(dev.knapshots.testing.snapshot.SnapshotRecording.MISSING)
         recordCompilerVersion.set(true)
         idePlugin { kefs { idePlugin.set("example:ide-plugin") } }
         dependencies.add("example:library:1")
@@ -158,7 +158,7 @@ class EditorCompatibilityPluginTest {
     Files.writeString(dir.resolve("build.gradle.kts"), """
       plugins { java; id("io.github.brennanium.knapshots.compatibility") }
       dependencies { testImplementation("io.github.brennanium:knapshots-editor:0.1.0-SNAPSHOT") }
-      knapshots { recording.set("missing") }
+      knapshots { recording.set(dev.knapshots.testing.snapshot.SnapshotRecording.MISSING) }
       tasks.register("probe") { doLast {
         val args = tasks.named<Test>("test").get().jvmArgumentProviders.flatMap { it.asArguments() }
         check("-Dknapshots.editor.record=missing" in args)
@@ -172,7 +172,7 @@ class EditorCompatibilityPluginTest {
     assertContains(result.output, "ISOLATED_RECORDER_CONFIGURED")
     val buildFile = dir.resolve("build.gradle.kts")
     val originalBuild = Files.readString(buildFile)
-    Files.writeString(buildFile, originalBuild.replace("recording.set(\"missing\")", "recording.set(\"none\")")
+    Files.writeString(buildFile, originalBuild.replace("recording.set(dev.knapshots.testing.snapshot.SnapshotRecording.MISSING)", "recording.set(dev.knapshots.testing.snapshot.SnapshotRecording.NONE)")
       .replace("-Dknapshots.editor.record=missing", "-Dknapshots.editor.record=none"))
     val perAssertion = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath().withArguments("probe").build()
     assertContains(perAssertion.output, "ISOLATED_RECORDER_CONFIGURED")

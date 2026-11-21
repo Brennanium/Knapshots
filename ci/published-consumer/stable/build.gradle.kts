@@ -1,6 +1,13 @@
+import dev.knapshots.testing.snapshot.SnapshotRecording
+
 plugins {
   kotlin("jvm") version "2.4.21"
   id("io.github.brennanium.knapshots")
+}
+
+knapshots {
+  snapshots()
+  recording.set(SnapshotRecording.NONE)
 }
 
 dependencies {
