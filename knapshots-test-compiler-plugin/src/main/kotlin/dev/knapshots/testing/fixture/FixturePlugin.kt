@@ -199,7 +199,10 @@ private class FixtureIrExtension(private val destination: String?) : IrGeneratio
         return super.visitSimpleFunction(declaration)
       }
       override fun visitConst(expression: IrConst): IrConst {
-        if (expression.value == "knapshots:input") { expression.value = "knapshots:output"; replacements++ }
+        if (expression.value == "knapshots:input") {
+          replacements++
+          return org.jetbrains.kotlin.ir.expressions.impl.IrConstImpl.string(expression.startOffset, expression.endOffset, expression.type, "knapshots:output")
+        }
         return expression
       }
     }, null)
