@@ -32,13 +32,17 @@ import org.gradle.work.DisableCachingByDefault
 
 @DisableCachingByDefault(because = "Runs an external IDE regression suite")
 public abstract class EditorCompatibilityTask : DefaultTask() {
-  init { outputs.upToDateWhen { false } }
+  init {
+    outputs.upToDateWhen { false }
+    skipPreparation.convention(false)
+  }
 
   @get:Input @get:Optional public abstract val ideVersion: Property<String>
   @get:InputFile @get:Optional @get:PathSensitive(PathSensitivity.ABSOLUTE) public abstract val driver: RegularFileProperty
   @get:Input public abstract val testTask: Property<String>
   @get:Input public abstract val scenarios: MapProperty<String, List<String>>
   @get:Input public abstract val preparationTasks: ListProperty<String>
+  @get:Input public abstract val skipPreparation: Property<Boolean>
   @get:Internal public abstract val wrapperRoot: DirectoryProperty
   @get:Internal public abstract val scenarioJUnitXml: RegularFileProperty
   @get:Internal public abstract val scenarioReportDirectory: DirectoryProperty
@@ -53,6 +57,9 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
 
   @Option(option = "ide-version", description = "Android Studio version, build, or latest-stable")
   public fun ideVersion(value: String) { ideVersion.set(value) }
+
+  @Option(option = "skip-preparation", description = "Use already prepared artifacts without running preparation tasks")
+  public fun skipPreparation(value: Boolean) { skipPreparation.set(value) }
 
   @Option(option = "ide-path", description = "Use a local Android Studio installation")
   public fun idePath(value: String) { idePath.set(project.layout.dir(project.provider { project.file(value) })) }
@@ -165,7 +172,7 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
           process.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle(it) } }
           return process.waitFor()
         }
-        if (customDriver == null && preparationTasks.get().isNotEmpty()) {
+        if (customDriver == null && !skipPreparation.get() && preparationTasks.get().isNotEmpty()) {
           require(preparationTasks.get().all { it.isNotBlank() && !it.startsWith("-") }) { "Editor preparation tasks must be Gradle task names." }
           val command = mutableListOf(executable.absolutePath).apply {
             addAll(preparationTasks.get()); addAll(listOf("--no-daemon", "--no-configuration-cache"))
