@@ -52,8 +52,6 @@ This example assumes a processor that generates the greeting; your test records 
 
 ## Installation
 
-> Knapshots has not been published yet. The following shows the intended setup for the first `0.1.0` release; these dependencies will resolve after publication.
-
 Add Maven Central to plugin and dependency resolution, then apply the Knapshots Gradle plugin:
 
 ```kotlin
@@ -67,7 +65,7 @@ The plugin adds snapshots, compiler assertions, and KSP assertions to the test c
 
 ## Documentation
 
-The [documentation site](https://brennanium.github.io/Knapshots/) will be available after its first deployment. The guides are also available in this repository:
+Read the [documentation site](https://brennanium.github.io/Knapshots/), or browse the guides in this repository:
 
 - [Getting started](docs/GETTING-STARTED.md)
 - [Snapshot testing](docs/SNAPSHOTS.md)
@@ -78,7 +76,7 @@ The [documentation site](https://brennanium.github.io/Knapshots/) will be availa
 
 ## Development
 
-Run `./gradlew check` to verify the library. Run `./gradlew verifyReleaseConsumer` to test the unpublished `0.1.0` artifacts in a separate Gradle consumer. To build the documentation site, install `docs/requirements.txt` and run `./gradlew docsBuild`; use `./gradlew docsServe` to view it locally.
+Run `./gradlew check` to verify the library. Run `./gradlew verifyReleaseConsumer -Pknapshots.releaseAdapterArchive=/path/to/adapter.zip` to test release-shaped artifacts in a separate Gradle consumer. To build the documentation site, install `docs/requirements.txt` and run `./gradlew docsBuild`; use `./gradlew docsServe` to view it locally.
 
 Knapshots' compiler and IDE compatibility work also draws lessons from [Metro](https://github.com/ZacSweers/metro) and [kotlin-structural-typing](https://github.com/obabichev/kotlin-structural-typing).
 

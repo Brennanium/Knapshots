@@ -2,9 +2,6 @@
 
 Add Knapshots to a test project to record and compare values, compiler output, KSP-generated source, or editor observations.
 
-!!! note "Before the first release"
-    Knapshots has not been published yet. The `0.1.0` coordinates below describe the intended first release and will resolve after it is published.
-
 ## Add Knapshots
 
 Knapshots runs on JDK 17 or newer. Ensure Maven Central is available for both Gradle plugins and project dependencies in `settings.gradle.kts`:
@@ -96,4 +93,4 @@ Run the test to record generated source and diagnostics inline, review the resul
 
 ## Test editor behavior
 
-[Editor assertions](EDITOR.md) check diagnostics and reference resolution in an IDE. A release-shaped runner with the adapter bundled has been tested locally and on CI; publication is still being prepared. The [editor setup guide](COMPATIBILITY.md#editor-assertions-in-junit) describes the current requirements.
+[Editor assertions](EDITOR.md) check diagnostics and reference resolution in an IDE. The editor runner includes the Knapshots IDE adapter. The [editor setup guide](COMPATIBILITY.md#editor-assertions-in-junit) describes the current requirements.

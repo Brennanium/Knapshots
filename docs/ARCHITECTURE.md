@@ -26,7 +26,7 @@ The JUnit test calls `assertEditor` with source and expectations. The runner cre
 
 The IDE integration for the compiler plugin under test is separate from the Knapshots adapter. For a KEFS-based plugin, the test project also needs KEFS and a compatible IDE compiler-plugin artifact. The [compatibility guide](COMPATIBILITY.md#how-kefs-selects-the-ide-plugin) explains how those pieces fit together.
 
-A release-shaped runner with the adapter bundled has been exercised locally and on CI. Publishing the first release and making the bundle a required part of the release build are still pending. The lightweight IntelliJ fixture is a separate optional build against a selected IDE; it does not replace an imported-project test.
+Release builds include the adapter in the editor runner; the same artifact can be tested against different IDE versions. The lightweight IntelliJ fixture is a separate optional build against a selected IDE; it does not replace an imported-project test.
 
 ## How recording works
 
