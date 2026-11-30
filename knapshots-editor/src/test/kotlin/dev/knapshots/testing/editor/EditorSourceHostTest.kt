@@ -399,4 +399,21 @@ class EditorSourceHostTest {
     assertEquals(setOf("Example.ready"), opened?.readinessReferences)
     assertEquals(setOf("Example.generated"), opened?.referenceExpressions)
   }
+  @Test fun `positive assertions request readiness while negative assertions do not`() {
+    var opened: EditorRequest? = null
+    val host = EditorSourceHost { request ->
+      opened = request
+      object : EditorObservations {
+        override fun diagnostics() = emptyList<EditorDiagnostic>()
+        override fun reference(expression: String) = if (expression == "Example.present") ReferenceObservation.Resolved(null) else ReferenceObservation.Unresolved
+      }
+    }
+    assertEditor("val x = Example.present", host) {
+      reference("Example.present").resolves()
+      reference("Example.absent").isUnresolved()
+    }
+    assertEquals(setOf("Example.present"), opened?.expectedResolvedReferences)
+    assertEquals(emptySet(), opened?.readinessReferences)
+  }
+
 }

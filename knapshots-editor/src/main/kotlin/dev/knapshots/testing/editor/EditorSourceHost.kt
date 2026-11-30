@@ -19,6 +19,7 @@ public data class EditorRequest(
   val referenceExpressions: Set<String>,
   val captureDiagnostics: Boolean,
   val readinessReferences: Set<String> = emptySet(),
+  val expectedResolvedReferences: Set<String> = emptySet(),
 ) {
   init {
     require(sources.isNotEmpty()) { "At least one editor source is required." }
@@ -27,6 +28,7 @@ public data class EditorRequest(
       "Every editor source file must have a unique file name."
     }
     require(referenceExpressions.none { it.isBlank() }) { "A requested reference expression must not be blank." }
+    require(expectedResolvedReferences.all { it in referenceExpressions }) { "Expected resolved references must be requested." }
     require(readinessReferences.none { it.isBlank() }) { "A readiness reference must not be blank." }
   }
 }
@@ -34,7 +36,8 @@ public data class EditorRequest(
 /**
  * Opens a prepared source request in an editor environment and returns actual observations.
  * Hosts must wait for [EditorRequest.readinessReferences] to resolve or report a failure; they
- * must not silently ignore those prerequisites.
+ * must not silently ignore those prerequisites. Hosts may use [EditorRequest.expectedResolvedReferences]
+ * to wait for asynchronous positive assertions before returning their final observations.
  */
 public fun interface EditorSourceHost {
   public fun open(request: EditorRequest): EditorObservations
@@ -61,7 +64,8 @@ public interface EditorObservationSession : EditorObservations {
  * references before opening the host, allowing a remote IDE process to inspect exactly the
  * expressions that the caller asserted. [awaitReferences] can identify positive readiness
  * prerequisites for asynchronously loaded plugins; it is distinct from the assertions and
- * should not be used for a reference whose intended result is unresolved.
+ * should not be used for a reference whose intended result is unresolved. Positive resolution
+ * assertions are sent as expected readiness signals automatically.
  */
 public fun assertEditor(
   source: String,
@@ -87,6 +91,7 @@ public fun assertEditor(
       referenceExpressions = expectations.requestedReferences(),
       captureDiagnostics = checkDiagnostics,
       readinessReferences = awaitReferences,
+      expectedResolvedReferences = expectations.expectedResolvedReferences(),
     ),
   )
   var successful = false

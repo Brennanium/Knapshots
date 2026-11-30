@@ -64,15 +64,7 @@ assertEditor(
 }
 ```
 
-The test project must be configured to load the plugin and its IDE integration. The snippet is a separate Kotlin file, so include imports in it when its annotation or other types are in another package. If a generated declaration becomes available asynchronously, use `awaitReferences` to wait for it before inspecting the source:
-
-```kotlin
-assertEditor(source, awaitReferences = setOf("model.addedMember")) {
-  reference("model.addedMember").resolves()
-}
-```
-
-Readiness conditions are separate from assertions. Use them for references expected to resolve, not for a reference you are testing as unresolved.
+The test project must be configured to load the plugin and its IDE integration. The snippet is a separate Kotlin file, so include imports in it when its annotation or other types are in another package. The IDE waits for positive resolution assertions while it loads generated declarations. If a reference still does not resolve before the timeout, the test reports the unresolved reference. An unresolved-reference assertion does not wait for that reference to resolve. For unusual tests that need an independent prerequisite, `awaitReferences` remains available.
 
 ## Check what the editor reports
 

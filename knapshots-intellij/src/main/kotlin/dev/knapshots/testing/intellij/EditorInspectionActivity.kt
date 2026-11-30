@@ -104,7 +104,7 @@ public class EditorInspectionActivity : ProjectActivity {
       }
       // Diagnostic-only experiment: keep normal adapter behavior unchanged while testing
       // whether Quail needs a PSI refresh after an IDE compiler plugin is loaded.
-      if (lastPending.startsWith("waiting for readiness reference") &&
+      if ((lastPending.startsWith("waiting for readiness reference") || lastPending.startsWith("waiting for expected reference")) &&
         System.currentTimeMillis() - experimentalLastPsiRefresh >= 20_000 &&
         System.getenv("KNAPSHOTS_EXPERIMENTAL_REFRESH_PSI") == "true") {
         experimentalLastPsiRefresh = System.currentTimeMillis()
@@ -129,6 +129,15 @@ public class EditorInspectionActivity : ProjectActivity {
           writeAndExit(responsePath, attempt.response)
           return
         }
+      }
+    }
+    // Positive reference checks wait for asynchronous IDE plugins, but if they never resolve,
+    // return the final observations so the test reports the actual failed assertion.
+    if (request.expectedResolvedReferences.isNotEmpty() && !project.isDisposed) {
+      val final = inspectWhenReady(project, sourcePaths, request.copy(expectedResolvedReferences = emptySet()))
+      if (final is InspectionAttempt.Completed) {
+        writeAndExit(responsePath, final.response)
+        return
       }
     }
     logger.warn("Knapshots inspection timed out for $projectDirectory: $lastPending")
@@ -165,6 +174,8 @@ public class EditorInspectionActivity : ProjectActivity {
 
     val pendingReadiness = request.readinessReferences.firstOrNull { reference(files, it) !is ReferenceObservation.Resolved }
     if (pendingReadiness != null) return@compute InspectionAttempt.Pending("waiting for readiness reference '$pendingReadiness'")
+    val pendingExpected = request.expectedResolvedReferences.firstOrNull { reference(files, it) !is ReferenceObservation.Resolved }
+    if (pendingExpected != null) return@compute InspectionAttempt.Pending("waiting for expected reference '$pendingExpected'")
     val diagnostics = if (request.captureDiagnostics) files.flatMap { file -> diagnostics(project, file) } else null
     val references = request.referenceExpressions.associateWith { expression -> reference(files, expression) }
     InspectionAttempt.Completed(EditorInspectionResponse.Completed(diagnostics, references))

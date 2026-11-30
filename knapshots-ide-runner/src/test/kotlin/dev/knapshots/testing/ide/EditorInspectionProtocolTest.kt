@@ -19,6 +19,7 @@ class EditorInspectionProtocolTest {
       referenceExpressions = linkedSetOf("greeting.length", "greeting"),
       captureDiagnostics = true,
       readinessReferences = setOf("greeting.length"),
+      expectedResolvedReferences = setOf("greeting"),
     )
     val path = directory.resolve("request.properties")
 

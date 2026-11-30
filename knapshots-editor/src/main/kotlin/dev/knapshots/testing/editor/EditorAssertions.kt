@@ -207,6 +207,7 @@ public class EditorExpectations internal constructor(
   internal fun needsQuickFixDiagnostics(): Boolean = checkDiagnostics && quickFixes.isNotEmpty() && !hasDiagnosticBlock && expectedDiagnosticSnapshot == null && !hasSourceDiagnosticSnapshot
 
   internal fun requestedReferences(): Set<String> = references.mapTo(linkedSetOf()) { it.expression }
+  internal fun expectedResolvedReferences(): Set<String> = references.filter { it.shouldResolve == true }.mapTo(linkedSetOf()) { it.expression }
 
   internal fun verify(observations: EditorObservations, sources: List<EditorSource>? = null, automaticDiagnostics: EditorSnapshotLocation? = null) {
     val failures = mutableListOf<String>()

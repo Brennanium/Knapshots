@@ -14,7 +14,7 @@ import java.util.Properties
 
 /** The versioned request/result transport used between an IDE runner and its IDE-side adapter. */
 public object EditorInspectionProtocol {
-  public const val VERSION: Int = 2
+  public const val VERSION: Int = 3
 
   /** Writes a complete editor inspection request without relying on a project-specific API. */
   public fun writeRequest(request: EditorRequest, path: Path) {
@@ -30,6 +30,10 @@ public object EditorInspectionProtocol {
       setProperty("references", request.referenceExpressions.size.toString())
       request.referenceExpressions.sorted().forEachIndexed { index, expression ->
         setEncoded("reference.$index.expression", expression)
+      }
+      setProperty("expectedResolvedReferences", request.expectedResolvedReferences.size.toString())
+      request.expectedResolvedReferences.sorted().forEachIndexed { index, expression ->
+        setEncoded("expectedResolved.$index.expression", expression)
       }
       setProperty("readinessReferences", request.readinessReferences.size.toString())
       request.readinessReferences.sorted().forEachIndexed { index, expression ->
@@ -55,7 +59,11 @@ public object EditorInspectionProtocol {
     val readinessCount = properties.count("readinessReferences")
     val readiness = List(readinessCount) { index -> properties.encoded("readiness.$index.expression") }.toSet()
     require(readiness.size == readinessCount) { "Editor inspection request has duplicate readiness references." }
+    val expectedCount = properties.count("expectedResolvedReferences")
+    val expectedResolved = List(expectedCount) { index -> properties.encoded("expectedResolved.$index.expression") }.toSet()
+    require(expectedResolved.size == expectedCount) { "Editor inspection request has duplicate expected resolved references." }
     return EditorRequest(
+      expectedResolvedReferences = expectedResolved,
       sources = sources,
       referenceExpressions = references,
       captureDiagnostics = properties.boolean("captureDiagnostics"),
