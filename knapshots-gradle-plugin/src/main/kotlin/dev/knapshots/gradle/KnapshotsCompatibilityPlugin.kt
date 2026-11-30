@@ -37,6 +37,8 @@ public abstract class CompatibilityExtension {
   public abstract val compilerDriver: RegularFileProperty
   /** Executable accepting `--ide-path <path>`. */
   public abstract val editorDriver: RegularFileProperty
+  /** Gradle test task invoked when no custom editor driver is configured. */
+  public abstract val editorTestTask: Property<String>
   public abstract val idePath: DirectoryProperty
   public abstract val releaseFeed: RegularFileProperty
   public abstract val ideCache: DirectoryProperty
@@ -145,8 +147,14 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       task.systemProperty("junit.jupiter.extensions.autodetection.enabled", "true")
     }
     val extension = project.extensions.create("knapshotsCompatibility", CompatibilityExtension::class.java)
-    extension.ideCache.convention(project.layout.buildDirectory.dir("knapshots/ide-distributions"))
-    extension.useKefs.convention(false)
+    extension.ideCache.convention(project.layout.dir(
+      project.providers.gradleProperty("knapshots.ideCache")
+        .orElse(project.providers.environmentVariable("KNAPSHOTS_IDE_CACHE"))
+        .map(::File)
+        .orElse(project.gradle.gradleUserHomeDir.resolve("caches/knapshots/ide-distributions")),
+    ))
+    extension.useKefs.convention(editorProject.idePlugin.kefs.enabled.orElse(false))
+    extension.editorTestTask.convention(if (project.path == ":") ":test" else "${project.path}:test")
     extension.useXvfb.convention(false)
     extension.driverEnvironment.convention(emptyMap())
     project.tasks.register("compilerCompatibility", CompilerCompatibilityTask::class.java) { task ->
@@ -160,6 +168,8 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       task.group = "verification"
       task.description = "Run editor compatibility checks for an Android Studio release."
       task.driver.set(extension.editorDriver)
+      task.testTask.set(extension.editorTestTask)
+      task.wrapperRoot.set(project.rootProject.layout.projectDirectory)
       task.driverEnvironment.set(extension.driverEnvironment)
       task.idePath.set(extension.idePath)
       task.releaseFeed.set(extension.releaseFeed)

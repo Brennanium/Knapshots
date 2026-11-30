@@ -9,6 +9,19 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
 class EditorCompatibilityPluginTest {
+  @Test fun `IDE cache defaults to Gradle user home and accepts a property override`(@TempDir dir: Path) {
+    Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"")
+    Files.writeString(dir.resolve("build.gradle.kts"), """
+      plugins { id("io.github.brennanium.knapshots.compatibility") }
+      tasks.register("printIdeCache") { doLast { println("IDE_CACHE=" + knapshotsCompatibility.ideCache.get().asFile) } }
+    """.trimIndent())
+    val runner = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+    val defaultResult = runner.withArguments("printIdeCache").build()
+    assertContains(defaultResult.output, "caches/knapshots/ide-distributions")
+    val custom = dir.resolve("custom-cache")
+    val override = runner.withArguments("printIdeCache", "-Pknapshots.ideCache=$custom").build()
+    assertContains(override.output, "IDE_CACHE=$custom")
+  }
   @Test fun `test configuration is compatible with Gradle configuration cache`(@TempDir dir: Path) {
     Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"")
     Files.writeString(dir.resolve("compiler.jar"), "test compiler artifact")
@@ -221,15 +234,30 @@ class EditorCompatibilityPluginTest {
     assertEquals("/custom checkout", Files.readString(dir.resolve("checkout-env.txt")).trim())
     assertEquals("AI-262.123|2026.2.2.8|Studio", Files.readString(dir.resolve("release-env.txt")).trim())
     assertContains(Files.readString(dir.resolve("build/reports/knapshots/editor-compatibility.json")), "\"result\": \"passed\"")
+    val inferred = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", ide.toString()).build()
+    assertContains(inferred.output, "262.123")
+    assertEquals("AI-262.123|2026.2.2.8|Studio", Files.readString(dir.resolve("release-env.txt")).trim())
+    val mismatch = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", ide.toString(), "--ide-version", "2026.2.2.9").buildAndFail()
+    assertContains(mismatch.output, "No unique Android Studio release")
+    val wrapper = dir.resolve("gradlew")
+    Files.writeString(wrapper, "#!/bin/sh\nprintf '%s|%s|%s' \"\$1\" \"\$KNAPSHOTS_IDE_PATH\" \"\$KNAPSHOTS_IDE_RELEASE_BUILD\" > wrapper-invocation.txt\n")
+    check(wrapper.toFile().setExecutable(true))
+    val config = dir.resolve("build.gradle.kts")
+    Files.writeString(config, Files.readString(config).replace("editorDriver.set(layout.projectDirectory.file(\"editor-driver.sh\"))", ""))
+    GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", ide.toString()).build()
+    assertEquals(":test|${ide.toAbsolutePath()}|AI-262.123", Files.readString(dir.resolve("wrapper-invocation.txt")))
   }
 
-  @Test fun `writes failure report when driver is missing`(@TempDir dir: Path) {
+  @Test fun `writes failure report when the default launcher is missing`(@TempDir dir: Path) {
     Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"")
     Files.writeString(dir.resolve("build.gradle.kts"), "plugins { id(\"io.github.brennanium.knapshots.compatibility\") }")
     GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
       .withArguments("editorCompatibility", "--ide-version", "2026.2.2.8").buildAndFail()
     val report = Files.readString(dir.resolve("build/reports/knapshots/editor-compatibility.json"))
     assertContains(report, "\"result\": \"failed\"")
-    assertContains(report, "editorDriver")
+    assertContains(report, "launcher is not executable")
   }
 }

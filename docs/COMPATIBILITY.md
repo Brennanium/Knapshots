@@ -7,11 +7,21 @@ The intended Gradle entry points select toolchains per invocation:
 ./gradlew compilerCompatibility --kotlin-version 2.4.20,2.4.21,'2.5.0-dev*' --platform jvm,native
 ```
 
-These tasks are experimental and currently require project-provided drivers. Compiler selectors accept comma-separated lists and repeated `--kotlin-version` options, including dev families such as `2.5.0-dev*`. Quote wildcard selectors to prevent shell expansion. The report records the concrete version selected; duplicate resolved versions run once. IDE selectors accept a full version or build and `latest-stable`.
+To use an existing installation locally, pass its path instead of a version:
 
-Compiler and editor compatibility are independent dimensions. Compiler compatibility invokes the configured project driver for each selected Kotlin version and reports its result. The driver owns the choice and reporting of JVM, Native, and consumer tests. Editor compatibility resolves an Android Studio release, verifies its official download checksum, and invokes the configured editor driver. Its report records the actual IDE build; when KEFS discovery is enabled it also records the IDE compiler version. A local IDE override must match the selected build.
+```shell
+./gradlew editorCompatibility --ide-path "/Applications/Android Studio.app"
+```
 
-Apply `io.github.brennanium.knapshots` and configure the executable drivers:
+Knapshots reads the IDE build from its product metadata and looks up the corresponding Android Studio release, so version-specific editor expectations use that installation's actual version. You can also pass `--ide-version`; the selected release must match the local build. Release metadata is currently looked up from the Android Studio feed even for a local installation.
+
+Downloaded IDE archives are cached under the Gradle user home at `caches/knapshots/ide-distributions` and checked against the official SHA-256 before each reuse. Set `-Pknapshots.ideCache=/path/to/cache`, `KNAPSHOTS_IDE_CACHE`, or `knapshotsCompatibility { ideCache.set(...) }` to choose another directory. Removing an archive causes it to be downloaded again; an invalid checksum causes it to be replaced. Archives are reused, but Linux distributions are extracted and macOS images are mounted for each run.
+
+These tasks are experimental. By default, editor compatibility runs the current project’s `test` task with the selected IDE and, when configured, KEFS. Set `knapshotsCompatibility.editorTestTask` to select a different Gradle test task. Custom executable drivers remain available for projects that need additional preparation. Compiler selectors accept comma-separated lists and repeated `--kotlin-version` options, including dev families such as `2.5.0-dev*`. Quote wildcard selectors to prevent shell expansion. The report records the concrete version selected; duplicate resolved versions run once. IDE selectors accept a full version or build and `latest-stable`.
+
+Compiler and editor compatibility are independent dimensions. Compiler compatibility invokes the configured project driver for each selected Kotlin version and reports its result. The driver owns the choice and reporting of JVM, Native, and consumer tests. Editor compatibility resolves an Android Studio release, verifies its official download checksum, and runs the test task or custom editor driver. Its report records the actual IDE build; when KEFS discovery is enabled it also records the IDE compiler version. A local IDE override must match the selected build.
+
+Apply `io.github.brennanium.knapshots`. For custom preparation, configure an executable driver:
 
 ```kotlin
 knapshotsCompatibility {
@@ -23,9 +33,9 @@ knapshotsCompatibility {
 }
 ```
 
-The compiler driver receives `--kotlin-version <resolved version>` and, when selected, `--platform <comma-separated platforms>`. It can report individual checks by printing `KNAPSHOTS_CHECK <name> passed`, `failed`, or `not-run`; Knapshots writes their results to `build/reports/knapshots/compiler-compatibility.json`. The editor driver receives `--ide-path <validated installation>`. With KEFS enabled, the editor driver also receives `--ide-kotlin-version` and the selected `--kefs-version`. A nonzero exit code fails the task. The IDE task resolves the official feed, caches the SHA-256-verified archive, and provisions a temporary installation. `idePath` and `releaseFeed` are optional overrides; the supplied IDE must match the selected build.
+The compiler driver receives `--kotlin-version <resolved version>` and, when selected, `--platform <comma-separated platforms>`. It can report individual checks by printing `KNAPSHOTS_CHECK <name> passed`, `failed`, or `not-run`; Knapshots writes their results to `build/reports/knapshots/compiler-compatibility.json`. A custom editor driver receives `--ide-path <validated installation>`. Without one, the task invokes the project’s Gradle wrapper and passes the IDE and release metadata to its test process. With KEFS enabled, the editor driver also receives `--ide-kotlin-version` and the selected `--kefs-version`. A nonzero exit code fails the task. The IDE task resolves the official feed, caches the SHA-256-verified archive, and provisions a temporary installation. `idePath` and `releaseFeed` are optional overrides; the supplied IDE must match the selected build.
 
-The task writes `build/reports/knapshots/editor-compatibility.json` with the resolved release, result, and any selected KEFS/compiler versions. Its opt-in KEFS discovery selects a compatible Marketplace release and reads its mapping for Android Studio's special compiler versions; the driver remains responsible for installing/configuring KEFS and its compiler plugin.
+The task writes `build/reports/knapshots/editor-compatibility.json` with the resolved release, result, and any selected KEFS/compiler versions. Its opt-in KEFS discovery selects a compatible Marketplace release and reads its mapping for Android Studio's special compiler versions; the default launcher passes the KEFS archive and version to the tests; a custom driver is responsible for forwarding its configuration.
 
 The compatibility matrix tests a specific candidate against specific versions. A successful result records the selected IDE build and does not imply that every release in the same family is compatible. Quail 4 and Rabbit 1 and 2 have passed the bundled-adapter matrix; the Quail run currently uses an experimental refresh, so release support is still being finalized. Stingray has passed exploratory local tests without KEFS, but its KEFS integration is not yet verified.
 

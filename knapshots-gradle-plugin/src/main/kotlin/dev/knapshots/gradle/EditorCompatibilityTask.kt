@@ -33,8 +33,10 @@ import org.gradle.work.DisableCachingByDefault
 public abstract class EditorCompatibilityTask : DefaultTask() {
   init { outputs.upToDateWhen { false } }
 
-  @get:Input public abstract val ideVersion: Property<String>
+  @get:Input @get:Optional public abstract val ideVersion: Property<String>
   @get:InputFile @get:Optional @get:PathSensitive(PathSensitivity.ABSOLUTE) public abstract val driver: RegularFileProperty
+  @get:Input public abstract val testTask: Property<String>
+  @get:Internal public abstract val wrapperRoot: DirectoryProperty
   @get:InputDirectory @get:Optional @get:PathSensitive(PathSensitivity.ABSOLUTE) public abstract val idePath: DirectoryProperty
   @get:InputFile @get:Optional @get:PathSensitive(PathSensitivity.NONE) public abstract val releaseFeed: RegularFileProperty
   @get:Internal public abstract val ideCache: DirectoryProperty
@@ -46,6 +48,9 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
 
   @Option(option = "ide-version", description = "Android Studio version, build, or latest-stable")
   public fun ideVersion(value: String) { ideVersion.set(value) }
+
+  @Option(option = "ide-path", description = "Use a local Android Studio installation")
+  public fun idePath(value: String) { idePath.set(project.layout.dir(project.provider { project.file(value) })) }
 
   @TaskAction public fun runCompatibility() {
     val report = linkedMapOf<String, Any?>("selector" to ideVersion.orNull, "result" to "failed")
@@ -63,9 +68,12 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
   }
 
   private fun runCompatibility(report: MutableMap<String, Any?>) {
-    val selector = ideVersion.orNull ?: throw GradleException("Specify --ide-version.")
-    val executable = driver.orNull?.asFile ?: throw GradleException("Configure knapshotsCompatibility.editorDriver.")
-    if (!Files.isExecutable(executable.toPath())) throw GradleException("Editor compatibility driver is not executable: $executable")
+    val local = idePath.orNull?.asFile?.toPath()
+    val localBuild = local?.let { installedBuild(it) }
+    val selector = ideVersion.orNull ?: localBuild ?: throw GradleException("Specify --ide-version or --ide-path.")
+    val customDriver = driver.orNull?.asFile
+    val executable = customDriver ?: wrapperRoot.file(if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "gradlew").get().asFile
+    if (!Files.isExecutable(executable.toPath())) throw GradleException("Editor test launcher is not executable: $executable")
     val os = System.getProperty("os.name").lowercase()
     val arch = System.getProperty("os.arch").lowercase()
     val platform = when {
@@ -80,16 +88,14 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
     report["androidStudio"] = mapOf("name" to release.name, "version" to release.version, "build" to release.build, "url" to release.url, "sha256" to release.sha256)
     logger.lifecycle("Resolved Android Studio ${release.version} (build ${release.build})")
     fun run(ide: Path) {
-      val info = listOf(ide.resolve("Contents/Resources/product-info.json"), ide.resolve("product-info.json"))
-        .firstOrNull(Files::isRegularFile) ?: throw GradleException("No product-info.json in $ide")
-      val json = JsonSlurper().parse(info.toFile()) as Map<*, *>
-      val build = (json["buildNumber"] as? String)?.removePrefix("AI-")
-      if (json["name"] != "Android Studio" || build != release.build) {
+      val build = installedBuild(ide)
+      if (build != release.build) {
         throw GradleException("Installed IDE does not match Android Studio build ${release.build}: $ide")
       }
       var archive: Path? = null
       try {
-        val args = mutableListOf(executable.absolutePath, "--ide-path", ide.toAbsolutePath().toString())
+        val args = if (customDriver != null) mutableListOf(executable.absolutePath, "--ide-path", ide.toAbsolutePath().toString())
+          else mutableListOf(executable.absolutePath, testTask.get(), "--no-daemon", "--no-configuration-cache")
         if (useKefs.get()) {
           val url = URI("https://plugins.jetbrains.com/api/plugins/26480/updates?size=100").toURL()
           val updates = url.openConnection().apply { connectTimeout = 60_000; readTimeout = 60_000 }.getInputStream().bufferedReader().use { JsonSlurper().parse(it) as List<*> }
@@ -107,7 +113,8 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
           report["kefsVersion"] = selected.version
           report["ideKotlinVersion"] = compiler
           logger.lifecycle("Resolved KEFS ${selected.version}; IDE Kotlin compiler $compiler")
-          args.addAll(listOf("--ide-kotlin-version", compiler, "--kefs-version", selected.version))
+          if (customDriver != null) args.addAll(listOf("--ide-kotlin-version", compiler, "--kefs-version", selected.version))
+          else args.add("-Pknapshots.kefsVersion=${selected.version}")
         }
         if (useXvfb.get()) {
           require(platform == IdePlatform.LINUX_X64) { "Xvfb is only supported on Linux." }
@@ -126,7 +133,17 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
         if (exitCode != 0) throw GradleException("Editor compatibility driver failed for ${release.version} (exit $exitCode).")
       } finally { archive?.let(Files::deleteIfExists) }
     }
-    val local = idePath.orNull?.asFile?.toPath()
     if (local != null) run(local) else AndroidStudioProvisioner(ideCache.get().asFile.toPath()).useIde(release, platform, ::run)
+  }
+
+  private fun installedBuild(ide: Path): String {
+    val info = listOf(ide.resolve("Contents/Resources/product-info.json"), ide.resolve("product-info.json"))
+      .firstOrNull(Files::isRegularFile) ?: throw GradleException("No product-info.json in $ide")
+    val json = JsonSlurper().parse(info.toFile()) as Map<*, *>
+    val build = (json["buildNumber"] as? String)?.removePrefix("AI-")
+    if (json["name"] != "Android Studio" || build.isNullOrBlank()) {
+      throw GradleException("Not a valid Android Studio installation: $ide")
+    }
+    return build
   }
 }

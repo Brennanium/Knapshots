@@ -52,7 +52,7 @@ public abstract class KspConfiguration {
 /** IDE-side integration; additional delivery mechanisms can be added alongside KEFS. */
 public abstract class IdePluginConfiguration @Inject constructor(objects: ObjectFactory) {
   public val kefs: KefsConfiguration = objects.newInstance(KefsConfiguration::class.java)
-  public fun kefs(action: Action<KefsConfiguration>) { action.execute(kefs) }
+  public fun kefs(action: Action<KefsConfiguration>) { kefs.enabled.convention(true); action.execute(kefs) }
 }
 
 /** Settings for the optional editor-testing workflow. */
