@@ -121,6 +121,18 @@ class KspAssertionsTest {
     assertFailsWith<AssertionError> { assertKsp("invalid", "2.4.21", failed, record = SnapshotRecording.NONE) }
   }
 
+  @Test fun `input only recording uses empty strings for empty results`(@TempDir directory: Path) {
+    val file = directory.resolve("InputOnly.kt")
+    Files.writeString(file, "fun test() {\n  assertKsp(\"input\")\n}\n")
+    val empty = KspHost { KspResult(true, emptyMap()) }
+    assertFailsWith<AssertionError> {
+      assertKsp("input", "2.4.21", empty, record = SnapshotRecording.MISSING, location = InlineSnapshotLocation(file, 2))
+    }
+    val recorded = Files.readString(file)
+    assertContains(recorded, "generated(\"\")")
+    assertContains(recorded, "diagnostics(\"\")")
+  }
+
   @Test fun `entry point does not disable input only recording`(@TempDir directory: Path) {
     val file = directory.resolve("WithMain.kt")
     Files.writeString(file, "fun test() {\n  assertKsp(\"input\", mainClass = \"MainKt\")\n}\n")

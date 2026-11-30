@@ -90,6 +90,7 @@ internal object InlineCompilerSnapshots {
       val indentation = original.substring(start, call.textRange.startOffset).takeWhile { it == ' ' || it == '\t' }
       fun literal(value: String): String {
         val clean = value.trimEnd('\n', '\r')
+        if (clean.isEmpty()) return "\"\""
         // Kotlin raw strings still interpolate dollars. Regular escaped strings safely handle the
         // rare case where the compiler output itself contains a triple-quote delimiter.
         if ("\"\"\"" in clean || '\r' in clean) return "\"" + clean.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\n", "\\n").replace("\r", "\\r") + "\""

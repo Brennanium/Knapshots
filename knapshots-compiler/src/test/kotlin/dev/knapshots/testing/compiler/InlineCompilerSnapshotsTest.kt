@@ -97,6 +97,15 @@ class InlineCompilerSnapshotsTest {
   }
 
   @Test
+  fun `records empty diagnostic snapshots as empty strings`(@TempDir directory: Path) {
+    val file = directory.resolve("Empty.kt")
+    val original = "fun test() {\n  assertCompiler(\"source\")\n}\n"
+    Files.writeString(file, original)
+    recordInlineSnapshots(InlineSnapshotLocation(file, 2), "assertCompiler", mapOf("__diagnosticsBlock" to ""), "2.4.21")
+    assertContains(Files.readString(file), "diagnostics(\"\")")
+  }
+
+  @Test
   fun `version-specific recording upgrades direct snapshots to versioned blocks`(@TempDir directory: Path) {
     for (name in listOf("fir", "ir", "bytecode", "generated", "diagnostics")) {
       val file = directory.resolve("$name.kt")
