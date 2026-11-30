@@ -10,7 +10,6 @@ class KPathsBundledAdapterTest {
         val namePath = Person.Paths.name
         val messagePath = Event.Paths.Message.text
       """,
-      awaitReferences = setOf("Person.Paths.name", "Event.Paths.Message.text"),
     ) {
       reference("Person.Paths.name").resolves()
       reference("Event.Paths.Message.text").resolves()
