@@ -242,24 +242,30 @@ class EditorCompatibilityPluginTest {
       .withArguments("editorCompatibility", "--ide-path", ide.toString(), "--ide-version", "2026.2.2.9").buildAndFail()
     assertContains(mismatch.output, "No unique Android Studio release")
     val wrapper = dir.resolve("gradlew")
-    Files.writeString(wrapper, "#!/bin/sh\nprintf '%s|%s|%s' \"\$1\" \"\$KNAPSHOTS_IDE_PATH\" \"\$KNAPSHOTS_IDE_RELEASE_BUILD\" > wrapper-invocation.txt\n")
+    Files.writeString(wrapper, "#!/bin/sh\n[ -z \"\$KNAPSHOTS_TEST_COUNT_FILE\" ] || printf \"1,0\\n\" > \"\$KNAPSHOTS_TEST_COUNT_FILE\"\nprintf '%s|%s|%s' \"\$1\" \"\$KNAPSHOTS_IDE_PATH\" \"\$KNAPSHOTS_IDE_RELEASE_BUILD\" > wrapper-invocation.txt\n")
     check(wrapper.toFile().setExecutable(true))
     val config = dir.resolve("build.gradle.kts")
     Files.writeString(config, Files.readString(config).replace("editorDriver.set(layout.projectDirectory.file(\"editor-driver.sh\"))", ""))
     GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
       .withArguments("editorCompatibility", "--ide-path", ide.toString()).build()
     assertEquals(":test|${ide.toAbsolutePath()}|AI-262.123", Files.readString(dir.resolve("wrapper-invocation.txt")))
-    Files.writeString(wrapper, "#!/bin/sh\nprintf '%s|%s\\n' \"\$KNAPSHOTS_EDITOR_SCENARIO\" \"\$*\" >> scenarios.txt\n")
+    Files.writeString(wrapper, "#!/bin/sh\nexit 0\n")
+    val noTests = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", ide.toString()).buildAndFail()
+    assertContains(noTests.output, "ran no tests")
+    Files.writeString(wrapper, "#!/bin/sh\n[ -z \"\$KNAPSHOTS_TEST_COUNT_FILE\" ] || printf \"1,0\\n\" > \"\$KNAPSHOTS_TEST_COUNT_FILE\"\nprintf '%s|%s\\n' \"\$KNAPSHOTS_EDITOR_SCENARIO\" \"\$*\" >> scenarios.txt\n")
     Files.writeString(config, Files.readString(config) + "\nknapshotsCompatibility { editorScenarios.put(\"enabled\", listOf(\"-Pmode=enabled\")); editorScenarios.put(\"disabled\", listOf(\"-Pmode=disabled\")) }\n")
     GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
       .withArguments("editorCompatibility", "--ide-path", ide.toString()).build()
     val scenarios = Files.readString(dir.resolve("scenarios.txt"))
-    assertContains(scenarios, "enabled|:test --no-daemon --no-configuration-cache -Pmode=enabled")
-    assertContains(scenarios, "disabled|:test --no-daemon --no-configuration-cache -Pmode=disabled")
+    assertContains(scenarios, "enabled|:test --rerun --no-daemon --no-configuration-cache --init-script")
+    assertContains(scenarios, "-Pmode=enabled")
+    assertContains(scenarios, "disabled|:test --rerun --no-daemon --no-configuration-cache --init-script")
+    assertContains(scenarios, "-Pmode=disabled")
     val scenarioReport = Files.readString(dir.resolve("build/reports/knapshots/editor-compatibility.json"))
     assertContains(scenarioReport, "\"enabled\": \"passed\"")
     assertContains(scenarioReport, "\"disabled\": \"passed\"")
-    Files.writeString(wrapper, "#!/bin/sh\n[ \"\$KNAPSHOTS_EDITOR_SCENARIO\" != disabled ]\n")
+    Files.writeString(wrapper, "#!/bin/sh\n[ -z \"\$KNAPSHOTS_TEST_COUNT_FILE\" ] || printf \"1,0\\n\" > \"\$KNAPSHOTS_TEST_COUNT_FILE\"\n[ \"\$KNAPSHOTS_EDITOR_SCENARIO\" != disabled ]\n")
     val failed = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
       .withArguments("editorCompatibility", "--ide-path", ide.toString()).buildAndFail()
     assertContains(failed.output, "scenario 'disabled' failed")
@@ -269,21 +275,21 @@ class EditorCompatibilityPluginTest {
     Files.writeString(config, Files.readString(config) + "\nknapshotsCompatibility { scenarioJUnitXml.set(layout.projectDirectory.file(\"result.xml\")) }\n")
     val reportFile = dir.resolve("result.xml")
     Files.writeString(reportFile, "<testsuite tests=\"1\" skipped=\"0\" failures=\"0\" errors=\"0\"/>")
-    Files.writeString(wrapper, "#!/bin/sh\nexit 0\n")
+    Files.writeString(wrapper, "#!/bin/sh\n[ -z \"\$KNAPSHOTS_TEST_COUNT_FILE\" ] || printf \"1,0\\n\" > \"\$KNAPSHOTS_TEST_COUNT_FILE\"\nexit 0\n")
     val stale = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
       .withArguments("editorCompatibility", "--ide-path", ide.toString()).buildAndFail()
     assertContains(stale.output, "produced no fresh JUnit report")
-    Files.writeString(wrapper, "#!/bin/sh\necho '<testsuite tests=\"1\" skipped=\"1\" failures=\"0\" errors=\"0\"/>' > result.xml\n")
+    Files.writeString(wrapper, "#!/bin/sh\n[ -z \"\$KNAPSHOTS_TEST_COUNT_FILE\" ] || printf \"1,0\\n\" > \"\$KNAPSHOTS_TEST_COUNT_FILE\"\necho '<testsuite tests=\"1\" skipped=\"1\" failures=\"0\" errors=\"0\"/>' > result.xml\n")
     val skipped = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
       .withArguments("editorCompatibility", "--ide-path", ide.toString()).buildAndFail()
     assertContains(skipped.output, "did not pass without skips")
     assertContains(Files.readString(dir.resolve("build/reports/knapshots/scenarios/enabled/junit.xml")), "skipped=\"1\"")
-    Files.writeString(wrapper, "#!/bin/sh\necho \"\$KNAPSHOTS_EDITOR_SCENARIO|\$1|\$KNAPSHOTS_IDE_RELEASE_BUILD\" >> order.txt\necho '<testsuite tests=\"1\" skipped=\"0\" failures=\"0\" errors=\"0\"/>' > result.xml\n")
+    Files.writeString(wrapper, "#!/bin/sh\n[ -z \"\$KNAPSHOTS_TEST_COUNT_FILE\" ] || printf \"1,0\\n\" > \"\$KNAPSHOTS_TEST_COUNT_FILE\"\necho \"\$KNAPSHOTS_EDITOR_SCENARIO|\$1|\$KNAPSHOTS_IDE_RELEASE_BUILD\" >> order.txt\necho '<testsuite tests=\"1\" skipped=\"0\" failures=\"0\" errors=\"0\"/>' > result.xml\n")
     Files.writeString(config, Files.readString(config) + "\nknapshotsCompatibility { editorPreparationTasks.add(\":prepareIdeArtifact\") }\n")
     GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
       .withArguments("editorCompatibility", "--ide-path", ide.toString()).build()
     assertEquals(listOf("preparation|:prepareIdeArtifact|AI-262.123", "enabled|:test|AI-262.123", "disabled|:test|AI-262.123"), Files.readAllLines(dir.resolve("order.txt")))
-    Files.writeString(wrapper, "#!/bin/sh\n[ \"\$KNAPSHOTS_EDITOR_SCENARIO\" != preparation ]\n")
+    Files.writeString(wrapper, "#!/bin/sh\n[ -z \"\$KNAPSHOTS_TEST_COUNT_FILE\" ] || printf \"1,0\\n\" > \"\$KNAPSHOTS_TEST_COUNT_FILE\"\n[ \"\$KNAPSHOTS_EDITOR_SCENARIO\" != preparation ]\n")
     val prepFailure = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
       .withArguments("editorCompatibility", "--ide-path", ide.toString()).buildAndFail()
     assertContains(prepFailure.output, "preparation failed")
@@ -298,4 +304,45 @@ class EditorCompatibilityPluginTest {
     assertContains(report, "\"result\": \"failed\"")
     assertContains(report, "launcher is not executable")
   }
+  @Test fun `default launcher detects real executed and skipped JUnit tests`(@TempDir dir: Path) {
+    val sourceRoot = Path.of(System.getProperty("knapshots.sourceRoot"))
+    val inner = dir.resolve("inner")
+    Files.createDirectories(inner.resolve("src/test/java"))
+    Files.writeString(inner.resolve("settings.gradle.kts"), "rootProject.name = \"inner\"")
+    Files.writeString(inner.resolve("build.gradle.kts"), """
+      plugins { java }
+      repositories { mavenCentral() }
+      dependencies {
+        testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
+        testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.13.4")
+      }
+      tasks.test { useJUnitPlatform() }
+    """.trimIndent())
+    val testFile = inner.resolve("src/test/java/ExampleTest.java")
+    fun writeTest(disabled: Boolean) {
+      Files.writeString(testFile, "import org.junit.jupiter.api.*; class ExampleTest { " +
+        (if (disabled) "@Disabled " else "") + "@Test void example() {} }")
+    }
+    writeTest(false)
+    Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"outer\"")
+    Files.createDirectories(dir.resolve("studio"))
+    Files.writeString(dir.resolve("studio/product-info.json"), """{"name":"Android Studio","buildNumber":"262.123"}""")
+    Files.writeString(dir.resolve("releases.xml"), """<releases><item><name>Studio</name><version>2026.2.2.8</version><build>262.123</build><channel>Stable</channel>
+      <download><link>https://example.test/a-linux.tar.gz</link><checksum>${"a".repeat(64)}</checksum></download>
+      <download><link>https://example.test/a-mac_arm.dmg</link><checksum>${"a".repeat(64)}</checksum></download></item></releases>""")
+    Files.writeString(dir.resolve("build.gradle.kts"), """
+      plugins { id("io.github.brennanium.knapshots.compatibility") }
+      knapshotsCompatibility { releaseFeed.set(layout.projectDirectory.file("releases.xml")) }
+    """.trimIndent())
+    val wrapper = dir.resolve("gradlew")
+    Files.writeString(wrapper, "#!/bin/sh\nexec '${sourceRoot.resolve("gradlew")}' -p '$inner' \"\$@\" --offline\n")
+    check(wrapper.toFile().setExecutable(true))
+    val runner = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", dir.resolve("studio").toString())
+    runner.build()
+    writeTest(true)
+    val failure = runner.buildAndFail()
+    assertContains(failure.output, "ran no tests")
+  }
+
 }

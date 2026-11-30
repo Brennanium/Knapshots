@@ -98,11 +98,31 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
         throw GradleException("Installed IDE does not match Android Studio build ${release.build}: $ide")
       }
       var archive: Path? = null
+      var testMonitor: Path? = null
       var ideCompiler: String? = null
       var resolvedKefsVersion: String? = null
       try {
         val args = if (customDriver != null) mutableListOf(executable.absolutePath, "--ide-path", ide.toAbsolutePath().toString())
-          else mutableListOf(executable.absolutePath, testTask.get(), "--no-daemon", "--no-configuration-cache")
+          else mutableListOf(executable.absolutePath, testTask.get(), "--rerun", "--no-daemon", "--no-configuration-cache")
+        val countsFile = if (customDriver == null) {
+          val directory = Files.createTempDirectory("knapshots-test-monitor-")
+          testMonitor = directory
+          val initScript = directory.resolve("monitor.gradle")
+          Files.writeString(initScript, """
+            gradle.beforeProject { project ->
+              project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach { test ->
+                test.afterSuite { descriptor, result ->
+                  if (descriptor.parent == null) {
+                    def path = System.getenv('KNAPSHOTS_TEST_COUNT_FILE')
+                    if (path != null) new File(path).append(result.testCount.toString() + ',' + result.skippedTestCount.toString() + '\n')
+                  }
+                }
+              }
+            }
+          """.trimIndent())
+          args.addAll(listOf("--init-script", initScript.toString()))
+          directory.resolve("counts.txt")
+        } else null
         if (useKefs.get()) {
           val url = URI("https://plugins.jetbrains.com/api/plugins/26480/updates?size=100").toURL()
           val updates = url.openConnection().apply { connectTimeout = 60_000; readTimeout = 60_000 }.getInputStream().bufferedReader().use { JsonSlurper().parse(it) as List<*> }
@@ -133,6 +153,7 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
           val processBuilder = ProcessBuilder(command).directory(executable.parentFile).redirectErrorStream(true)
           processBuilder.environment().putAll(driverEnvironment.get())
           processBuilder.environment()["KNAPSHOTS_EDITOR_SCENARIO"] = scenario
+          if (scenario != "preparation") countsFile?.let { processBuilder.environment()["KNAPSHOTS_TEST_COUNT_FILE"] = it.toString() }
           processBuilder.environment()["KNAPSHOTS_IDE_PATH"] = ide.toAbsolutePath().toString()
           processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_BUILD"] = "AI-${release.build}"
           processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_VERSION"] = release.version
@@ -159,6 +180,7 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
           require(name.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*")) && name != "." && name != "..") { "Invalid editor scenario name: $name" }
           val scenarioXml = if (customDriver == null) scenarioJUnitXml.orNull?.asFile?.toPath() else null
           scenarioXml?.let(Files::deleteIfExists)
+          countsFile?.let(Files::deleteIfExists)
           val exitCode = execute(args + extraArguments, name)
           scenarioResults[name] = "failed"
           val destination = scenarioXml?.takeIf(Files::isRegularFile)?.let { source ->
@@ -168,13 +190,25 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
             target
           }
           if (exitCode != 0) throw GradleException("Editor compatibility scenario '$name' failed for ${release.version} (exit $exitCode).")
+          if (countsFile != null) {
+            val counts = if (Files.isRegularFile(countsFile)) Files.readAllLines(countsFile) else emptyList()
+            val executed = counts.sumOf { line ->
+              val values = line.split(',').map { it.toLongOrNull() ?: throw GradleException("Invalid test count: $line") }
+              if (values.size != 2 || values[0] < values[1] || values[1] < 0) throw GradleException("Invalid test count: $line")
+              values[0] - values[1]
+            }
+            if (executed == 0L) throw GradleException("Editor compatibility scenario '$name' ran no tests; check its test task and filters.")
+          }
           if (scenarioXml != null) {
             if (destination == null) throw GradleException("Editor scenario '$name' produced no fresh JUnit report: $scenarioXml")
             validateScenarioReport(destination, name)
           }
           scenarioResults[name] = "passed"
         }
-      } finally { archive?.let(Files::deleteIfExists) }
+      } finally {
+        archive?.let(Files::deleteIfExists)
+        testMonitor?.let { directory -> Files.walk(directory).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists) } }
+      }
     }
     if (local != null) run(local) else AndroidStudioProvisioner(ideCache.get().asFile.toPath()).useIde(release, platform, ::run)
   }
