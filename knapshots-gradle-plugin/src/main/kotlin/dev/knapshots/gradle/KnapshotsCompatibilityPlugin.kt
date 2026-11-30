@@ -41,6 +41,8 @@ public abstract class CompatibilityExtension {
   public abstract val editorTestTask: Property<String>
   /** Named sets of arguments for the default editor test task; an empty map runs it once. */
   public abstract val editorScenarios: MapProperty<String, List<String>>
+  /** Gradle tasks to run once after resolving the IDE and before editor scenarios. */
+  public abstract val editorPreparationTasks: ListProperty<String>
   public abstract val idePath: DirectoryProperty
   public abstract val releaseFeed: RegularFileProperty
   public abstract val ideCache: DirectoryProperty
@@ -158,6 +160,7 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
     extension.useKefs.convention(editorProject.idePlugin.kefs.enabled.orElse(false))
     extension.editorTestTask.convention(if (project.path == ":") ":test" else "${project.path}:test")
     extension.editorScenarios.convention(emptyMap())
+    extension.editorPreparationTasks.convention(emptyList())
     extension.useXvfb.convention(false)
     extension.driverEnvironment.convention(emptyMap())
     project.tasks.register("compilerCompatibility", CompilerCompatibilityTask::class.java) { task ->
@@ -173,6 +176,7 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       task.driver.set(extension.editorDriver)
       task.testTask.set(extension.editorTestTask)
       task.scenarios.set(extension.editorScenarios)
+      task.preparationTasks.set(extension.editorPreparationTasks)
       task.wrapperRoot.set(project.rootProject.layout.projectDirectory)
       task.scenarioJUnitXml.set(extension.scenarioJUnitXml)
       task.scenarioReportDirectory.set(project.layout.buildDirectory.dir("reports/knapshots/scenarios"))

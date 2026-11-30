@@ -17,6 +17,7 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.MapProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.PathSensitive
@@ -37,6 +38,7 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
   @get:InputFile @get:Optional @get:PathSensitive(PathSensitivity.ABSOLUTE) public abstract val driver: RegularFileProperty
   @get:Input public abstract val testTask: Property<String>
   @get:Input public abstract val scenarios: MapProperty<String, List<String>>
+  @get:Input public abstract val preparationTasks: ListProperty<String>
   @get:Internal public abstract val wrapperRoot: DirectoryProperty
   @get:Internal public abstract val scenarioJUnitXml: RegularFileProperty
   @get:Internal public abstract val scenarioReportDirectory: DirectoryProperty
@@ -97,6 +99,7 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
       }
       var archive: Path? = null
       var ideCompiler: String? = null
+      var resolvedKefsVersion: String? = null
       try {
         val args = if (customDriver != null) mutableListOf(executable.absolutePath, "--ide-path", ide.toAbsolutePath().toString())
           else mutableListOf(executable.absolutePath, testTask.get(), "--no-daemon", "--no-configuration-cache")
@@ -114,6 +117,7 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
           archive = Files.createTempFile("knapshots-kefs-", ".zip")
           URI("https://plugins.jetbrains.com/files/$artifactPath").toURL().openStream().use { Files.copy(it, archive, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
           val compiler = IdeKotlinVersion.discover(ide, release.build, archive)
+          resolvedKefsVersion = selected.version
           report["kefsVersion"] = selected.version
           report["ideKotlinVersion"] = compiler
           ideCompiler = compiler
@@ -125,25 +129,37 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
           require(platform == IdePlatform.LINUX_X64) { "Xvfb is only supported on Linux." }
           args.addAll(0, listOf("xvfb-run", "-a"))
         }
-        val selectedScenarios = if (customDriver != null || scenarios.get().isEmpty()) mapOf("default" to emptyList()) else scenarios.get()
-        val scenarioResults = linkedMapOf<String, String>()
-        report["scenarios"] = scenarioResults
-        for ((name, extraArguments) in selectedScenarios) {
-          require(name.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*")) && name != "." && name != "..") { "Invalid editor scenario name: $name" }
-          val processBuilder = ProcessBuilder(args + extraArguments).directory(executable.parentFile).redirectErrorStream(true)
+        fun execute(command: List<String>, scenario: String): Int {
+          val processBuilder = ProcessBuilder(command).directory(executable.parentFile).redirectErrorStream(true)
           processBuilder.environment().putAll(driverEnvironment.get())
-          processBuilder.environment()["KNAPSHOTS_EDITOR_SCENARIO"] = name
+          processBuilder.environment()["KNAPSHOTS_EDITOR_SCENARIO"] = scenario
           processBuilder.environment()["KNAPSHOTS_IDE_PATH"] = ide.toAbsolutePath().toString()
           processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_BUILD"] = "AI-${release.build}"
           processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_VERSION"] = release.version
           processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_NAME"] = release.name
           ideCompiler?.let { processBuilder.environment()["KNAPSHOTS_IDE_KOTLIN_VERSION"] = it }
+          resolvedKefsVersion?.let { processBuilder.environment()["KNAPSHOTS_KEFS_VERSION"] = it }
           archive?.let { processBuilder.environment()["KNAPSHOTS_KEFS_ARCHIVE"] = it.toAbsolutePath().toString() }
-          val scenarioXml = if (customDriver == null) scenarioJUnitXml.orNull?.asFile?.toPath() else null
-          scenarioXml?.let(Files::deleteIfExists)
           val process = processBuilder.start()
           process.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle(it) } }
-          val exitCode = process.waitFor()
+          return process.waitFor()
+        }
+        if (customDriver == null && preparationTasks.get().isNotEmpty()) {
+          require(preparationTasks.get().all { it.isNotBlank() && !it.startsWith("-") }) { "Editor preparation tasks must be Gradle task names." }
+          val command = mutableListOf(executable.absolutePath).apply {
+            addAll(preparationTasks.get()); addAll(listOf("--no-daemon", "--no-configuration-cache"))
+          }
+          if (useXvfb.get()) command.addAll(0, listOf("xvfb-run", "-a"))
+          if (execute(command, "preparation") != 0) throw GradleException("Editor compatibility preparation failed for ${release.version}.")
+        }
+        val selectedScenarios = if (customDriver != null || scenarios.get().isEmpty()) mapOf("default" to emptyList()) else scenarios.get()
+        val scenarioResults = linkedMapOf<String, String>()
+        report["scenarios"] = scenarioResults
+        for ((name, extraArguments) in selectedScenarios) {
+          require(name.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*")) && name != "." && name != "..") { "Invalid editor scenario name: $name" }
+          val scenarioXml = if (customDriver == null) scenarioJUnitXml.orNull?.asFile?.toPath() else null
+          scenarioXml?.let(Files::deleteIfExists)
+          val exitCode = execute(args + extraArguments, name)
           scenarioResults[name] = "failed"
           val destination = scenarioXml?.takeIf(Files::isRegularFile)?.let { source ->
             val target = scenarioReportDirectory.get().asFile.toPath().resolve(name).resolve("junit.xml")

@@ -278,9 +278,15 @@ class EditorCompatibilityPluginTest {
       .withArguments("editorCompatibility", "--ide-path", ide.toString()).buildAndFail()
     assertContains(skipped.output, "did not pass without skips")
     assertContains(Files.readString(dir.resolve("build/reports/knapshots/scenarios/enabled/junit.xml")), "skipped=\"1\"")
-    Files.writeString(wrapper, "#!/bin/sh\necho '<testsuite tests=\"1\" skipped=\"0\" failures=\"0\" errors=\"0\"/>' > result.xml\n")
+    Files.writeString(wrapper, "#!/bin/sh\necho \"\$KNAPSHOTS_EDITOR_SCENARIO|\$1|\$KNAPSHOTS_IDE_RELEASE_BUILD\" >> order.txt\necho '<testsuite tests=\"1\" skipped=\"0\" failures=\"0\" errors=\"0\"/>' > result.xml\n")
+    Files.writeString(config, Files.readString(config) + "\nknapshotsCompatibility { editorPreparationTasks.add(\":prepareIdeArtifact\") }\n")
     GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
       .withArguments("editorCompatibility", "--ide-path", ide.toString()).build()
+    assertEquals(listOf("preparation|:prepareIdeArtifact|AI-262.123", "enabled|:test|AI-262.123", "disabled|:test|AI-262.123"), Files.readAllLines(dir.resolve("order.txt")))
+    Files.writeString(wrapper, "#!/bin/sh\n[ \"\$KNAPSHOTS_EDITOR_SCENARIO\" != preparation ]\n")
+    val prepFailure = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", ide.toString()).buildAndFail()
+    assertContains(prepFailure.output, "preparation failed")
   }
 
   @Test fun `writes failure report when the default launcher is missing`(@TempDir dir: Path) {
