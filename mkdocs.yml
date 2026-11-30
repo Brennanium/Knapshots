@@ -65,9 +65,9 @@ nav:
   - Guides:
       - Snapshot testing: SNAPSHOTS.md
       - Compiler plugins: COMPILER.md
+      - Testing KSP processors: KSP-TESTING.md
       - Editor behavior: EDITOR.md
       - Compiler and editor details: PLUGIN-TESTING.md
-      - Testing KSP processors: KSP-TESTING.md
       - Compatibility testing: COMPATIBILITY.md
   - Development:
       - Architecture: ARCHITECTURE.md

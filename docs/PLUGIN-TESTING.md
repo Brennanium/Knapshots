@@ -17,7 +17,8 @@ These are suggested names, not naming requirements. A Gradle plugin ID and a Kot
 | --- | --- | --- |
 | `assertSnapshot` | A captured value compared with an expected value. | A snapshot strategy, a value, and an expectation. No compiler or IDE is required. |
 | `assertCompiler` | Compilation outcome, diagnostics, and optionally compiler output such as FIR or IR. | Source and project-wide compiler configuration. The embedded host uses the compiler on the test runtime classpath; FIR/IR capture also needs the plugin’s capture options. |
-| `assertEditor` | What the IDE reports for source, such as reference resolution and diagnostics. | A configured editor host, the project dependencies and plugin, a compatible IDE and Knapshots adapter, and any IDE integration the plugin needs. For KEFS, that includes KEFS and a compatible IDE plugin artifact. |
+| `assertKsp` | Generated files, compilation outcome, and processor diagnostics. | Source and the processor under test, configured as described in [testing KSP processors](KSP-TESTING.md). |
+| `assertEditor` | What the IDE reports for source, such as reference resolution and diagnostics. | Editor testing configured in Gradle, including the plugin under test and any IDE integration it needs. For KEFS, that includes a compatible IDE plugin artifact. |
 
 The distinction matters: a successful compiler assertion does not establish that the IDE can resolve the generated declaration, and an editor assertion does not test the resulting program's runtime behavior.
 
@@ -44,7 +45,7 @@ assertCompiler("class Example")
 
 On the first run Knapshots records the available FIR and IR captures and diagnostics inline, then fails the test so you can review and rerun it. A host reports which phase captures it supports; if none are configured, the assertion records diagnostics. For a custom host, `withDefaultSnapshotKinds(setOf(CompilerSnapshotKind.FIR, CompilerSnapshotKind.IR))` declares the available default captures. Bytecode is only captured when explicitly requested.
 
-For FIR, IR, or bytecode, call `fir()`, `ir()`, or `bytecode()` inside the assertion block to record their output. The existing `fir`, `ir`, and `bytecode` parameters remain available. Use `record = SnapshotRecording.MISSING` to record missing inline snapshots, then review the changes and rerun the test. To set a default for a test project, import `dev.knapshots.testing.snapshot.SnapshotRecording` in the Gradle build and use `knapshots { recording.set(SnapshotRecording.MISSING) }` or `-Pknapshots.recording=missing`. An explicit build-script setting overrides the Gradle project property. Test scopes, annotations, and explicit assertion arguments can provide more specific settings; see [recording in a test or suite](#recording-in-a-test-or-suite). `recordCompilerVersion.set(true)` or `-Pknapshots.recordCompilerVersion=true` records version-specific overrides. The default is `missing` when no recording mode is configured; set `none` to compare without creating or changing snapshots. An explicit `CompilerHost` remains available for integrations that need a different compiler invocation. The embedded host runs the compiler on the test runtime classpath; it does not download another compiler when a version is requested.
+For FIR, IR, or bytecode, call `fir()`, `ir()`, or `bytecode()` inside the assertion block to record their output. Use `record = SnapshotRecording.MISSING` to record missing inline snapshots, then review the changes and rerun the test. To set a default for a test project, import `dev.knapshots.testing.snapshot.SnapshotRecording` in the Gradle build and use `knapshots { recording.set(SnapshotRecording.MISSING) }` or `-Pknapshots.recording=missing`. An explicit build-script setting overrides the Gradle project property. Test scopes, annotations, and explicit assertion arguments can provide more specific settings; see [recording in a test or suite](#recording-in-a-test-or-suite). `recordCompilerVersion.set(true)` or `-Pknapshots.recordCompilerVersion=true` records version-specific overrides. The default is `missing` when no recording mode is configured; set `none` to compare without creating or changing snapshots. An explicit `CompilerHost` remains available for integrations that need a different compiler invocation. The embedded host runs the compiler on the test runtime classpath; it does not download another compiler when a version is requested.
 
 ### Output and diagnostics
 
@@ -72,7 +73,16 @@ assertKsp(invalidSource) {
 
 `succeeds()` asserts success. `diagnostics()` records only diagnostics, and `diagnostics("...")` compares or re-records them explicitly. Individual `error(...)` and `warning(...)` checks can appear directly in the assertion or be grouped inside `diagnostics { ... }`. These forms do not require an outcome assertion. A line without a file refers to the first source; use `file = "Other.kt"` for another source. A `column` can be checked when the host provides one. Embedded compiler snapshots underline a same-line diagnostic range when Kotlin supplies its exclusive end position, and otherwise show a caret at the start. The Gradle compiler host currently reports failed build output as one diagnostic rather than individual source positions.
 
-For inline compiler, KSP, and editor assertions, recording modes are `missing` (the default), `failed`, `all`, and `none`. Configure them through `knapshots { recording.set(...) }`, `-Pknapshots.recording=...`, or the assertion's `record` argument. Recording writes the test and fails it for review. In `none` mode, an input-only assertion with no saved snapshot fails instead of passing without an expectation. The versioned DSL selects different expectations for different Kotlin versions.
+Compiler, KSP, and editor assertions share the same recording modes:
+
+| Mode | Behavior |
+| --- | --- |
+| `MISSING` | Record missing expectations; compare those already present. This is the default. |
+| `FAILED` | Record missing expectations and replace expectations that differ. |
+| `ALL` | Record every requested expectation, including ones that already match. |
+| `NONE` | Compare without writing. A missing expectation fails. |
+
+Configure a project-wide mode with `knapshots { recording.set(...) }` or `-Pknapshots.recording=...`; an individual assertion can also supply `record`. Recording writes the test and fails it for review. Review the updated source and run the test again in a comparison mode. The versioned DSL selects expectations for the compiler or IDE running the test; [recording in a test or suite](#recording-in-a-test-or-suite) explains how more specific settings override project defaults.
 
 A host can use `temporaryCompilerHost` to receive a fresh temporary working directory for each compilation; Knapshots removes it when the host finishes. A caller-supplied directory is a possible future override for inspecting output or preparing project files. Its ownership, existing-file behavior, and cleanup rules are not defined yet.
 

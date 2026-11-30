@@ -26,6 +26,32 @@ assertCompiler("""
 
 A host that supplies FIR or IR adds those snapshots too. FIR and IR capture depends on the plugin or host providing those outputs; Knapshots does not invent a compiler expansion. Bytecode capture is opt-in.
 
+## Record a diagnostic
+
+An input-only assertion can record a rejected declaration just as easily. Suppose `@Reject` reports an error when it is applied to this class:
+
+```kotlin
+assertCompiler("""
+  @Reject class Disallowed
+""")
+```
+
+After the test runs, its recorded diagnostics can show the error next to the source:
+
+```kotlin
+assertCompiler("""
+  @Reject class Disallowed
+""") {
+  diagnostics("""
+    @Reject class Disallowed
+            ^
+    error: Fixture rejects Disallowed
+    """)
+}
+```
+
+You do not need `fails()` to record an expected error. The diagnostic message and its location come from the compiler and plugin; if a host cannot report a location, the message still appears in the snapshot. If the host supplies FIR or IR before the compilation fails, those captures can appear alongside the diagnostics.
+
 ## Check a specific outcome or diagnostic
 
 When a test needs a narrower contract, use an explicit expectation:
@@ -34,7 +60,7 @@ When a test needs a narrower contract, use an explicit expectation:
 assertCompiler("""
   @Reject class Disallowed
 """) {
-  error("This declaration is not supported", line = 1)
+  error("Fixture rejects Disallowed", line = 1)
 }
 ```
 

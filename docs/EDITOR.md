@@ -14,6 +14,28 @@ Run the test to record what the editor reports. With no diagnostics, the recorde
 
 The imported-project host creates a temporary project and opens the source in an isolated IDE. Enable editor assertions with `knapshots { editor { } }`, then select an IDE and configure the plugin under test. The [editor setup guide](COMPATIBILITY.md#editor-assertions-in-junit) explains what can be inferred and what must be supplied.
 
+## See diagnostics in context
+
+An input-only assertion can record an error as well as a clean result:
+
+```kotlin
+assertEditor("fun read(value: String) = value.missing")
+```
+
+For example, the editor may report an unresolved reference. The recorded expectation includes the source and the location of the problem:
+
+```kotlin
+assertEditor("fun read(value: String) = value.missing") {
+  diagnostics("""
+    fun read(value: String) = value.missing
+                                    ^
+    error: Unresolved reference: missing
+    """)
+}
+```
+
+Diagnostic text and locations come from the selected IDE and its Kotlin plugin, so your recorded result may differ. Rerun the test after reviewing it to check for changes.
+
 ## Resolve a reference
 
 A diagnostic snapshot captures what the editor reports. To ask whether a particular reference resolves, add an explicit check:

@@ -21,7 +21,23 @@ class GreetingProcessorTest {
 }
 ```
 
-On the first run, Knapshots records generated source and diagnostics inline and fails the test so you can review them. Run it again to compare future output with the recorded snapshots. If something changes, the failure shows the changed lines:
+Run the test, and Knapshots writes the generated source and diagnostics into the assertion:
+
+```kotlin
+assertKsp("""
+  @AddGreeting class Example
+""") {
+  generated("""
+    // FILE: kotlin/ExampleGreeting.kt
+    object ExampleGreeting {
+      fun greet(): String = "Hello, Example!"
+    }
+    """)
+  diagnostics("")
+}
+```
+
+The test fails after recording so you can review the result. Run it again to compare future output with the recorded snapshots. If the generated greeting changes, the failure shows the changed lines:
 
 ```diff
 − expected / + actual

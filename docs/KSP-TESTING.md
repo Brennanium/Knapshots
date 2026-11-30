@@ -25,7 +25,6 @@ assertKsp("""
 """) {
   generated("""
     // FILE: kotlin/ExampleGreeting.kt
-
     object ExampleGreeting {
       fun greet(): String = "Hello, Example!"
     }
@@ -50,7 +49,29 @@ assertKsp("""
 
 The diagnostic expectation checks the message and line; an unexpected error fails the assertion. Use `fails()` when the compilation outcome itself is what you want to check. A line without a file refers to the first source. Use `file = "Other.kt"` for a diagnostic in an additional source file.
 
-When the complete diagnostic is the important result, write `diagnostics()` and run the test. Knapshots records the source and diagnostics inline. The [recording guide](PLUGIN-TESTING.md#output-and-diagnostics) explains how to re-record an expectation.
+You can also record the complete diagnostic instead of choosing a message to match. Start with an input-only assertion:
+
+```kotlin
+assertKsp("""
+  @AddGreeting fun unsupported() = Unit
+""")
+```
+
+After recording, the diagnostic is shown alongside the source that produced it:
+
+```kotlin
+assertKsp("""
+  @AddGreeting fun unsupported() = Unit
+""") {
+  generated("")
+  diagnostics("""
+    @AddGreeting fun unsupported() = Unit
+    error: @AddGreeting requires a class
+    """)
+}
+```
+
+The exact output depends on the processor and the location information it supplies. Use `diagnostics()` inside a block to record just the diagnostic snapshot. The [recording guide](PLUGIN-TESTING.md#output-and-diagnostics) explains how to re-record an expectation.
 
 If a processor or build reports information that is not available as a structured diagnostic, `outputContains("text")` checks the process output. Prefer `error(...)` or `warning(...)` when the message is available as a diagnostic.
 
