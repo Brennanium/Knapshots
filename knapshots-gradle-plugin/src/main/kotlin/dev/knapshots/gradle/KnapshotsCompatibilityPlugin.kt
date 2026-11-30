@@ -174,6 +174,8 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       task.testTask.set(extension.editorTestTask)
       task.scenarios.set(extension.editorScenarios)
       task.wrapperRoot.set(project.rootProject.layout.projectDirectory)
+      task.scenarioJUnitXml.set(extension.scenarioJUnitXml)
+      task.scenarioReportDirectory.set(project.layout.buildDirectory.dir("reports/knapshots/scenarios"))
       task.driverEnvironment.set(extension.driverEnvironment)
       task.idePath.set(extension.idePath)
       task.releaseFeed.set(extension.releaseFeed)

@@ -266,6 +266,21 @@ class EditorCompatibilityPluginTest {
     val failedReport = Files.readString(dir.resolve("build/reports/knapshots/editor-compatibility.json"))
     assertContains(failedReport, "\"enabled\": \"passed\"")
     assertContains(failedReport, "\"disabled\": \"failed\"")
+    Files.writeString(config, Files.readString(config) + "\nknapshotsCompatibility { scenarioJUnitXml.set(layout.projectDirectory.file(\"result.xml\")) }\n")
+    val reportFile = dir.resolve("result.xml")
+    Files.writeString(reportFile, "<testsuite tests=\"1\" skipped=\"0\" failures=\"0\" errors=\"0\"/>")
+    Files.writeString(wrapper, "#!/bin/sh\nexit 0\n")
+    val stale = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", ide.toString()).buildAndFail()
+    assertContains(stale.output, "produced no fresh JUnit report")
+    Files.writeString(wrapper, "#!/bin/sh\necho '<testsuite tests=\"1\" skipped=\"1\" failures=\"0\" errors=\"0\"/>' > result.xml\n")
+    val skipped = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", ide.toString()).buildAndFail()
+    assertContains(skipped.output, "did not pass without skips")
+    assertContains(Files.readString(dir.resolve("build/reports/knapshots/scenarios/enabled/junit.xml")), "skipped=\"1\"")
+    Files.writeString(wrapper, "#!/bin/sh\necho '<testsuite tests=\"1\" skipped=\"0\" failures=\"0\" errors=\"0\"/>' > result.xml\n")
+    GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", ide.toString()).build()
   }
 
   @Test fun `writes failure report when the default launcher is missing`(@TempDir dir: Path) {

@@ -39,22 +39,27 @@ public abstract class CollectEditorScenarioTask : DefaultTask() {
     val destination = outputDirectory.get().asFile.toPath().resolve(name).resolve("junit.xml")
     Files.createDirectories(destination.parent)
     Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING)
-    val factory = DocumentBuilderFactory.newInstance().apply {
-      setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-      setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
-      setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
-    }
-    val root = Files.newInputStream(destination).use { factory.newDocumentBuilder().parse(it).documentElement }
-    require(root.tagName == "testsuite") { "Expected a JUnit testsuite report for scenario $name." }
-    fun count(attribute: String): Int = root.getAttribute(attribute).toIntOrNull()
-      ?: throw GradleException("Invalid or missing JUnit '$attribute' count for scenario $name.")
-    val tests = count("tests")
-    val skipped = count("skipped")
-    val failures = count("failures")
-    val errors = count("errors")
-    if (tests <= 0 || skipped != 0 || failures != 0 || errors != 0) {
-      throw GradleException("Editor scenario '$name' did not pass without skips (tests=$tests, skipped=$skipped, failures=$failures, errors=$errors). Report: $destination")
-    }
+    val tests = validateScenarioReport(destination, name)
     logger.lifecycle("Editor scenario '$name' passed ($tests tests). Report: $destination")
   }
+}
+
+internal fun validateScenarioReport(destination: java.nio.file.Path, name: String): Int {
+  val factory = DocumentBuilderFactory.newInstance().apply {
+    setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
+    setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+  }
+  val root = Files.newInputStream(destination).use { factory.newDocumentBuilder().parse(it).documentElement }
+  require(root.tagName == "testsuite") { "Expected a JUnit testsuite report for scenario $name." }
+  fun count(attribute: String): Int = root.getAttribute(attribute).toIntOrNull()
+    ?: throw GradleException("Invalid or missing JUnit '$attribute' count for scenario $name.")
+  val tests = count("tests")
+  val skipped = count("skipped")
+  val failures = count("failures")
+  val errors = count("errors")
+  if (tests <= 0 || skipped != 0 || failures != 0 || errors != 0) {
+    throw GradleException("Editor scenario '$name' did not pass without skips (tests=$tests, skipped=$skipped, failures=$failures, errors=$errors). Report: $destination")
+  }
+  return tests
 }

@@ -38,6 +38,8 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
   @get:Input public abstract val testTask: Property<String>
   @get:Input public abstract val scenarios: MapProperty<String, List<String>>
   @get:Internal public abstract val wrapperRoot: DirectoryProperty
+  @get:Internal public abstract val scenarioJUnitXml: RegularFileProperty
+  @get:Internal public abstract val scenarioReportDirectory: DirectoryProperty
   @get:InputDirectory @get:Optional @get:PathSensitive(PathSensitivity.ABSOLUTE) public abstract val idePath: DirectoryProperty
   @get:InputFile @get:Optional @get:PathSensitive(PathSensitivity.NONE) public abstract val releaseFeed: RegularFileProperty
   @get:Internal public abstract val ideCache: DirectoryProperty
@@ -137,11 +139,24 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
           processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_NAME"] = release.name
           ideCompiler?.let { processBuilder.environment()["KNAPSHOTS_IDE_KOTLIN_VERSION"] = it }
           archive?.let { processBuilder.environment()["KNAPSHOTS_KEFS_ARCHIVE"] = it.toAbsolutePath().toString() }
+          val scenarioXml = if (customDriver == null) scenarioJUnitXml.orNull?.asFile?.toPath() else null
+          scenarioXml?.let(Files::deleteIfExists)
           val process = processBuilder.start()
           process.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle(it) } }
           val exitCode = process.waitFor()
-          scenarioResults[name] = if (exitCode == 0) "passed" else "failed"
+          scenarioResults[name] = "failed"
+          val destination = scenarioXml?.takeIf(Files::isRegularFile)?.let { source ->
+            val target = scenarioReportDirectory.get().asFile.toPath().resolve(name).resolve("junit.xml")
+            Files.createDirectories(target.parent)
+            Files.copy(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            target
+          }
           if (exitCode != 0) throw GradleException("Editor compatibility scenario '$name' failed for ${release.version} (exit $exitCode).")
+          if (scenarioXml != null) {
+            if (destination == null) throw GradleException("Editor scenario '$name' produced no fresh JUnit report: $scenarioXml")
+            validateScenarioReport(destination, name)
+          }
+          scenarioResults[name] = "passed"
         }
       } finally { archive?.let(Files::deleteIfExists) }
     }
