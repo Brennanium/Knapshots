@@ -2,7 +2,7 @@ package dev.knapshots.testing.editor.intellij
 
 class EditorFixtureTest : EditorFixtureTestCase() {
   fun testHostsSourceWithoutDiagnostics() {
-    assertEditor(source = "plain text", fileName = "Example.txt") { diagnostics { snapshot("") } }
+    assertEditor(source = "plain text", fileName = "Example.txt") { diagnostics("") }
   }
 
   fun testUnavailableReferenceIsAnAssertionFailure() {

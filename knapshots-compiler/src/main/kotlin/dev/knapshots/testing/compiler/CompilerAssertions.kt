@@ -86,10 +86,11 @@ public fun assertCompiler(
   record: SnapshotRecording = configuredRecording(),
   recordVersion: Boolean = configuredRecordVersion(),
   location: InlineSnapshotLocation? = null,
-  block: CompilerExpectations.() -> Unit,
+  additionalSources: List<CompilerSource> = emptyList(),
+  block: CompilerExpectations.() -> Unit = {},
 ) {
   assertCompiler(
-    sources = listOf(CompilerSource(fileName, source)),
+    sources = listOf(CompilerSource(fileName, source)) + additionalSources,
     compilerVersion = compilerVersion,
     compiler = compiler,
     record = record,
@@ -110,6 +111,7 @@ public fun assertCompiler(
   block: CompilerExpectations.() -> Unit,
 ) {
   require(sources.isNotEmpty()) { "At least one compiler source is required." }
+  require(sources.map { it.fileName }.distinct().size == sources.size) { "Source file names must be unique." }
   require(compilerVersion.isNotBlank()) { "A compiler version is required." }
   sources.forEach { source ->
     require(source.fileName.isNotBlank()) { "A compiler source file name must not be blank." }
@@ -142,6 +144,7 @@ public class CompilerExpectations internal constructor(
   private val expectedDiagnostics = mutableListOf<ExpectedCompilerDiagnostic>()
   private var hasDiagnosticSnapshot = false
   private var hasDiagnosticBlock = false
+  private val diagnosticGrouping = dev.knapshots.testing.snapshot.internal.DiagnosticGrouping()
   private var diagnosticSnapshot: SnapshotExpectation? = null
   private var diagnosticLocation: InlineSnapshotLocation? = null
   private var diagnosticCall: String = "snapshot"
@@ -234,9 +237,23 @@ public class CompilerExpectations internal constructor(
     diagnosticCall = "diagnostics"
   }
 
+  /** Compare or record diagnostics rendered inline with the source. */
+  public fun diagnostics(expected: String, location: InlineSnapshotLocation? = null) {
+    diagnostics { snapshot(expected, location) }
+    diagnosticCall = "diagnostics"
+  }
+
+  public fun error(messageContains: String, location: String? = null, line: Int? = null, file: String? = null, column: Int? = null) {
+    diagnosticGrouping.individual { diagnostics { error(messageContains, location, line, file, column) } }
+  }
+
+  public fun warning(messageContains: String, location: String? = null, line: Int? = null, file: String? = null, column: Int? = null) {
+    diagnosticGrouping.individual { diagnostics { warning(messageContains, location, line, file, column) } }
+  }
+
   /** Checks individual diagnostics. Unmatched error diagnostics fail by default. */
   public fun diagnostics(block: CompilerDiagnosticExpectations.() -> Unit) {
-    check(!hasDiagnosticBlock) { "Diagnostics can only be specified once." }
+    diagnosticGrouping.begin(hasDiagnosticBlock, hasDiagnosticSnapshot, expectedDiagnostics.isNotEmpty())
     hasDiagnosticBlock = true
     CompilerDiagnosticExpectations(expectedDiagnostics, compilerVersion, { expected, location ->
       check(!hasDiagnosticSnapshot && expectedDiagnostics.isEmpty()) { "Diagnostic snapshots and individual expectations cannot be combined." }
@@ -276,22 +293,22 @@ public class CompilerExpectations internal constructor(
   }
 
   /** Expects one named compiler capture, with optional compiler-version-specific output. */
-  public fun snapshot(kind: CompilerSnapshotKind, expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = phase(kind, expected, "snapshot", location)
+  internal fun snapshot(kind: CompilerSnapshotKind, expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = phase(kind, expected, "snapshot", location)
   public fun snapshot(kind: CompilerSnapshotKind, expected: String, location: InlineSnapshotLocation? = null) = phase(kind, SnapshotExpectation(expected), "snapshot", location)
 
   /** Compare or record a FIR capture. */
-  public fun fir(expected: SnapshotExpectation = dev.knapshots.testing.compiler.snapshot(), location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.FIR, expected, "fir", location)
-  public fun fir(expected: String, location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.FIR, SnapshotExpectation(expected), "fir", location)
+  public fun fir(expected: String? = null, location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.FIR, expected?.let(::SnapshotExpectation) ?: dev.knapshots.testing.compiler.snapshot(), "fir", location)
+  internal fun fir(expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.FIR, expected, "fir", location)
   public fun fir(block: VersionedSnapshotExpectations.() -> Unit) = versionedPhase(CompilerSnapshotKind.FIR, block)
 
   /** Compare or record an IR capture. */
-  public fun ir(expected: SnapshotExpectation = dev.knapshots.testing.compiler.snapshot(), location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.IR, expected, "ir", location)
-  public fun ir(expected: String, location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.IR, SnapshotExpectation(expected), "ir", location)
+  public fun ir(expected: String? = null, location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.IR, expected?.let(::SnapshotExpectation) ?: dev.knapshots.testing.compiler.snapshot(), "ir", location)
+  internal fun ir(expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.IR, expected, "ir", location)
   public fun ir(block: VersionedSnapshotExpectations.() -> Unit) = versionedPhase(CompilerSnapshotKind.IR, block)
 
   /** Compare or record a JVM bytecode capture supplied by the compiler host. */
-  public fun bytecode(expected: SnapshotExpectation = dev.knapshots.testing.compiler.snapshot(), location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.BYTECODE, expected, "bytecode", location)
-  public fun bytecode(expected: String, location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.BYTECODE, SnapshotExpectation(expected), "bytecode", location)
+  public fun bytecode(expected: String? = null, location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.BYTECODE, expected?.let(::SnapshotExpectation) ?: dev.knapshots.testing.compiler.snapshot(), "bytecode", location)
+  internal fun bytecode(expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = phase(CompilerSnapshotKind.BYTECODE, expected, "bytecode", location)
   public fun bytecode(block: VersionedSnapshotExpectations.() -> Unit) = versionedPhase(CompilerSnapshotKind.BYTECODE, block)
 
   internal fun snapshotKinds(): Set<CompilerSnapshotKind> = expectedSnapshots.keys
@@ -305,6 +322,17 @@ public class CompilerExpectations internal constructor(
       null -> Unit
     }
     val inputOnly = shouldAutomaticallyCaptureDiagnostics()
+    if (!result.succeeded && expectedSuccess == null && !inputOnly && !hasDiagnosticBlock) {
+      failures += "Compilation failed without an expected failure or diagnostic assertion."
+    }
+    if (!result.succeeded && expectedSuccess == null && (inputOnly || hasDiagnosticSnapshot) &&
+      result.diagnostics.none { it.severity == CompilerDiagnosticSeverity.ERROR }) {
+      failures += "Compilation failed without a captured error diagnostic; assert the failure explicitly."
+    }
+    if (!result.succeeded && expectedSuccess == null && hasDiagnosticBlock && !hasDiagnosticSnapshot &&
+      expectedDiagnostics.none { it.severity == CompilerDiagnosticSeverity.ERROR }) {
+      failures += "Compilation failed without an expected error diagnostic; assert the failure explicitly."
+    }
     val autoDiagnostics = inputOnly && recording != SnapshotRecording.NONE
     if (inputOnly && recording == SnapshotRecording.NONE) failures += "Missing diagnostic snapshot; enable recording to insert it."
     if (!hasDiagnosticSnapshot && (hasDiagnosticBlock || expectedSuccess == true || (inputOnly && !autoDiagnostics))) verifyDiagnostics(result.diagnostics, failures, sources.first().fileName)
@@ -431,8 +459,8 @@ public class CompilerDiagnosticExpectations internal constructor(
   internal fun finish() { versions?.let { recordVersioned(it.selected(compilerVersion)) } }
 
   /** Compare or record all diagnostics rendered against the source. */
-  public fun snapshot(expected: String? = null, location: InlineSnapshotLocation? = null) = recordSnapshot(expected?.let(::SnapshotExpectation), location)
-  public fun snapshot(expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = recordSnapshot(expected, location)
+  internal fun snapshot(expected: String? = null, location: InlineSnapshotLocation? = null) = recordSnapshot(expected?.let(::SnapshotExpectation), location)
+  internal fun snapshot(expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = recordSnapshot(expected, location)
   public fun error(messageContains: String, location: String? = null, line: Int? = null, file: String? = null, column: Int? = null) {
     expect(CompilerDiagnosticSeverity.ERROR, messageContains, location, line, file, column)
   }
@@ -453,109 +481,40 @@ public class CompilerDiagnosticExpectations internal constructor(
 /** A source location to update when recording inline compiler snapshots. */
 public data class InlineSnapshotLocation(val file: java.nio.file.Path, val line: Int)
 
-/**
- * Compiles a successful snippet and compares or records compiler output. Recording requires
- * a discoverable test source or an explicit source location; edits during compilation are detected.
- */
-public fun assertCompiler(
-  source: String,
-  compilerVersion: String,
-  compiler: CompilerHost,
-  fir: SnapshotExpectation? = null,
-  ir: SnapshotExpectation? = null,
-  record: SnapshotRecording = configuredRecording(),
-  recordVersion: Boolean = configuredRecordVersion(),
-  location: InlineSnapshotLocation? = null,
-  bytecode: SnapshotExpectation? = null,
-  diagnostics: SnapshotExpectation? = null,
-  additionalSources: List<CompilerSource> = emptyList(),
-) {
-  if (fir == null && ir == null && bytecode == null && diagnostics == null) {
-    assertCompiler(listOf(CompilerSource("Main.kt", source)) + additionalSources, compilerVersion, compiler,
-      record = record, recordVersion = recordVersion, location = location) {}
-    return
-  }
-  val expected = buildMap {
-    fir?.let { put(CompilerSnapshotKind.FIR, it) }
-    ir?.let { put(CompilerSnapshotKind.IR, it) }
-    bytecode?.let { put(CompilerSnapshotKind.BYTECODE, it) }
-    if (isEmpty() && diagnostics == null) {
-      put(CompilerSnapshotKind.FIR, snapshot())
-      put(CompilerSnapshotKind.IR, snapshot())
-    }
-  }
-  val couldRecord = expected.values.any { dev.knapshots.testing.snapshot.mayRecordSnapshot(record, it.missing, recordVersion) } ||
-    (diagnostics != null && dev.knapshots.testing.snapshot.mayRecordSnapshot(record, diagnostics.missing, recordVersion))
-  val recordingLocation = if (couldRecord) location ?: discoverInlineSnapshotLocation() else null
-  val original = recordingLocation?.let { java.nio.file.Files.readString(it.file) }
-  val sources = (listOf(CompilerSource("Main.kt", source)) + additionalSources).map { it.copy(text = it.text.trimIndent()) }
-  require(sources.map { it.fileName }.distinct().size == sources.size) { "Source file names must be unique." }
-  val result = compiler.compile(CompilerRequest(sources, compilerVersion, expected.keys))
-  val diagnosticOutput = diagnostics?.let { renderCompilerDiagnostics(sources, result.diagnostics) }
-  val captures = expected.keys.associateWith { kind ->
-    result.captures[kind] ?: error("The compiler did not provide the requested ${kind.name} snapshot.")
-  }
-  val updates = expected.filter { (kind, expectation) ->
-    shouldRecordSnapshot(expectation, captures.getValue(kind), compilerVersion, record, recordVersion)
-  }
-  val updateDiagnostics = diagnostics != null && shouldRecordSnapshot(diagnostics, checkNotNull(diagnosticOutput), compilerVersion, record, recordVersion)
-  if (updates.isNotEmpty() || updateDiagnostics) {
-    val target = checkNotNull(recordingLocation)
-    val names = mapOf(CompilerSnapshotKind.FIR to "fir", CompilerSnapshotKind.IR to "ir", CompilerSnapshotKind.BYTECODE to "bytecode")
-    val values = captures.filterKeys { it in updates }.mapKeys { names.getValue(it.key) }.toMutableMap()
-    if (updateDiagnostics) values["diagnostics"] = checkNotNull(diagnosticOutput)
-    try {
-      recordInlineSnapshots(target, "assertCompiler", values, compilerVersion, recordVersion, original)
-    } catch (error: Exception) {
-      throw AssertionError("Could not record inline snapshots at ${target.file}:${target.line}: ${error.message}", error)
-    }
-    throw AssertionError("Recorded inline snapshots at ${target.file}:${target.line}; review and rerun the test.")
-  }
-  if (diagnostics != null) {
-    check(!diagnostics.missing) { "Missing diagnostic snapshot; enable recording to insert it." }
-    val difference = compareSnapshot(checkNotNull(diagnosticOutput).trimEnd('\n', '\r'),
-      trimSnapshotIndent(diagnostics.forVersion(compilerVersion)).trimEnd('\n', '\r'), textSnapshotting)
-    if (difference != null) throw AssertionError("Diagnostic snapshot differs:\n${difference.message}")
-  }
-  expected.forEach { (kind, expectation) ->
-    check(!expectation.missing) { "Missing ${kind.name} snapshot; enable recording to insert it." }
-  }
-  if (expected.isNotEmpty()) assertCompilerSnapshots(source, compilerVersion, expected) { _, _, _ -> captures }
-}
-
-public fun discoverInlineSnapshotLocation(): InlineSnapshotLocation {
-  val root = java.nio.file.Path.of(System.getProperty("user.dir")).toAbsolutePath()
-  val sourceDirectory = root.resolve("src")
-  val roots = if (java.nio.file.Files.isDirectory(sourceDirectory)) {
-    java.nio.file.Files.list(sourceDirectory).use { directories ->
-      directories.filter { java.nio.file.Files.isDirectory(it) && (it.fileName.toString() == "test" || it.fileName.toString().endsWith("Test")) }
-        .flatMap { directory -> java.util.stream.Stream.of(directory.resolve("kotlin"), directory.resolve("java")) }
-        .toList()
+private fun defaultTestSourceRoots(): List<java.nio.file.Path> {
+  val project = java.nio.file.Path.of(System.getProperty("user.dir")).toAbsolutePath()
+  val projects = listOf(project) + if (java.nio.file.Files.isDirectory(project)) {
+    java.nio.file.Files.list(project).use { entries ->
+      entries.filter { java.nio.file.Files.isDirectory(it) && !it.fileName.toString().startsWith(".") && it.fileName.toString() != "build" }.toList()
     }
   } else emptyList()
-  return discoverInlineSnapshotLocation(roots)
+  return projects.flatMap { root ->
+    val sourceDirectory = root.resolve("src")
+    if (!java.nio.file.Files.isDirectory(sourceDirectory)) emptyList() else java.nio.file.Files.list(sourceDirectory).use { directories ->
+      directories.filter { java.nio.file.Files.isDirectory(it) && (it.fileName.toString() == "test" || it.fileName.toString().endsWith("Test")) }
+        .flatMap { directory -> java.util.stream.Stream.of(directory.resolve("kotlin"), directory.resolve("java")) }.toList()
+    }
+  }
 }
+
+public fun discoverInlineSnapshotLocation(): InlineSnapshotLocation =
+  discoverInlineSnapshotLocation(Throwable().stackTrace, defaultTestSourceRoots())
 
 /** Locate a recording call using explicit source roots, such as a subproject's test sources. */
-public fun discoverInlineSnapshotLocation(sourceRoots: List<java.nio.file.Path>): InlineSnapshotLocation {
-  return discoverInlineSnapshotLocation(Throwable().stackTrace, sourceRoots)
-}
+public fun discoverInlineSnapshotLocation(sourceRoots: List<java.nio.file.Path>): InlineSnapshotLocation =
+  discoverInlineSnapshotLocation(Throwable().stackTrace, sourceRoots)
 
-internal fun discoverInlineSnapshotLocation(frames: Array<StackTraceElement>): InlineSnapshotLocation {
-  val sourceDirectory = java.nio.file.Path.of(System.getProperty("user.dir")).toAbsolutePath().resolve("src")
-  val roots = if (java.nio.file.Files.isDirectory(sourceDirectory)) java.nio.file.Files.list(sourceDirectory).use { directories ->
-    directories.filter { java.nio.file.Files.isDirectory(it) && (it.fileName.toString() == "test" || it.fileName.toString().endsWith("Test")) }
-      .flatMap { directory -> java.util.stream.Stream.of(directory.resolve("kotlin"), directory.resolve("java")) }.toList()
-  } else emptyList()
-  return discoverInlineSnapshotLocation(frames, roots)
-}
+internal fun discoverInlineSnapshotLocation(frames: Array<StackTraceElement>): InlineSnapshotLocation =
+  discoverInlineSnapshotLocation(frames, defaultTestSourceRoots())
 
 private fun discoverInlineSnapshotLocation(frames: Array<StackTraceElement>, sourceRoots: List<java.nio.file.Path>): InlineSnapshotLocation {
   val caller = frames.firstNotNullOfOrNull { frame ->
     if (frame.lineNumber <= 0 || frame.fileName == null || frame.className.startsWith("dev.knapshots.testing.compiler.CompilerAssertions")) return@firstNotNullOfOrNull null
     val packagePath = frame.className.substringBeforeLast('.', "").replace('.', '/')
-    sourceRoots.map { it.resolve(packagePath).resolve(frame.fileName) }
-      .firstOrNull(java.nio.file.Files::isRegularFile)?.let { InlineSnapshotLocation(it, frame.lineNumber) }
+    val matches = sourceRoots.map { it.resolve(packagePath).resolve(frame.fileName).normalize() }
+      .filter(java.nio.file.Files::isRegularFile).distinct()
+    check(matches.size <= 1) { "Ambiguous test source for ${frame.className}: ${matches.joinToString()}; provide a location explicitly." }
+    matches.singleOrNull()?.let { InlineSnapshotLocation(it, frame.lineNumber) }
   }
   return requireNotNull(caller) { "Cannot locate the test source for inline recording; provide location explicitly." }
 }

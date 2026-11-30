@@ -11,15 +11,15 @@ import kotlin.test.assertFailsWith
 
 class IsolatedSnapshotRecorderTest {
   @Test fun `worker inserts editor snapshot alongside a named location`(@TempDir directory: Path) {
-    val original = "fun test() {\n  sourceDiagnosticsSnapshot(location = here)\n}\n"
+    val original = "fun test() {\n  diagnostics(location = here)\n}\n"
     val file = directory.resolve("Editor.kt")
     Files.writeString(file, original)
     val classpath = checkNotNull(System.getProperty("knapshots.recorder.testClasspath")).split(java.io.File.pathSeparator).map(Path::of)
     IsolatedSnapshotRecorder(classpath).use { worker ->
-      worker.record(file, 2, "sourceDiagnosticsSnapshot", mapOf("expected" to "diagnostic"), original)
+      worker.record(file, 2, "diagnostics", mapOf("expected" to "diagnostic"), original)
     }
     val recorded = Files.readString(file)
-    assertContains(recorded, "expected = ")
+    assertContains(recorded, "diagnostics(")
     assertContains(recorded, "diagnostic")
     assertContains(recorded, "location = here")
   }

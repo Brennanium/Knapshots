@@ -125,14 +125,14 @@ class CompilerAssertionsTest {
     assertFailsWith<AssertionError> {
       assertCompiler("invalid", "2.4.21", failed, record = SnapshotRecording.MISSING, location = InlineSnapshotLocation(errorFile, 2))
     }
-    assertContains(Files.readString(errorFile), "assertCompiler(\"invalid\") { diagnostics { snapshot(")
+    assertContains(Files.readString(errorFile), "assertCompiler(\"invalid\") { diagnostics(")
     assertContains(Files.readString(errorFile), "error: bad")
     val cleanFile = directory.resolve("Clean.kt")
     Files.writeString(cleanFile, "fun test() {\n  assertCompiler(\"valid\")\n}\n")
     assertFailsWith<AssertionError> {
       assertCompiler("valid", "2.4.21", CompilerHost { CompilerResult(true) }, record = SnapshotRecording.MISSING, location = InlineSnapshotLocation(cleanFile, 2))
     }
-    assertContains(Files.readString(cleanFile), "diagnostics { snapshot(")
+    assertContains(Files.readString(cleanFile), "diagnostics(")
     assertCompiler("valid", "2.4.21", CompilerHost { CompilerResult(true) }, record = SnapshotRecording.NONE) { diagnostics { snapshot("") } }
   }
 
@@ -156,7 +156,7 @@ class CompilerAssertionsTest {
       assertFailsWith<AssertionError> {
         assertCompiler("valid", "2.4.21", CompilerHost { CompilerResult(true) }, location = InlineSnapshotLocation(file, 2))
       }
-      assertContains(Files.readString(file), "diagnostics { snapshot(")
+      assertContains(Files.readString(file), "diagnostics(")
     } finally {
       if (previous == null) System.clearProperty("knapshots.compiler.record") else System.setProperty("knapshots.compiler.record", previous)
     }
@@ -170,7 +170,20 @@ class CompilerAssertionsTest {
       assertCompiler("invalid", "2.4.21", host, record = SnapshotRecording.MISSING, location = InlineSnapshotLocation(file, 2)) {}
     }
     assertContains(Files.readString(file), "// preserve this comment")
-    assertContains(Files.readString(file), "diagnostics { snapshot(")
+    assertContains(Files.readString(file), "diagnostics(")
+  }
+
+  @Test fun `single source DSL accepts additional files`() {
+    val host = CompilerHost { request ->
+      assertEquals(listOf("First.kt", "Other.kt"), request.sources.map { it.fileName })
+      CompilerResult(true)
+    }
+    assertCompiler("class First", "2.4.21", host, fileName = "First.kt",
+      additionalSources = listOf(CompilerSource("Other.kt", "class Other"))) { succeeds() }
+    assertFailsWith<IllegalArgumentException> {
+      assertCompiler("class First", "2.4.21", host, fileName = "First.kt",
+        additionalSources = listOf(CompilerSource("First.kt", "class Other"))) { succeeds() }
+    }
   }
 
   @Test fun `explicit output and diagnostics do not require a successful compilation`() {
@@ -180,9 +193,8 @@ class CompilerAssertionsTest {
       fir("partial FIR")
       diagnostics { snapshot(diagnostics) }
     }
-    assertCompiler("invalid", "2.4.21", host, record = SnapshotRecording.NONE) { fir("partial FIR") }
-    assertCompiler("invalid", "2.4.21", host, fir = SnapshotExpectation("partial FIR"),
-      diagnostics = SnapshotExpectation(diagnostics), record = SnapshotRecording.NONE)
+    assertFailsWith<AssertionError> { assertCompiler("invalid", "2.4.21", host, record = SnapshotRecording.NONE) { fir("partial FIR") } }
+    assertCompiler("invalid", "2.4.21", host, record = SnapshotRecording.NONE) { fir(SnapshotExpectation("partial FIR")); diagnostics { snapshot(SnapshotExpectation(diagnostics)) } }
     assertCompiler("invalid", "2.4.21", host, record = SnapshotRecording.MISSING) { fails() }
   }
 
@@ -271,7 +283,9 @@ class CompilerAssertionsTest {
     assertCompiler("class Example", "2.4.21", CompilerHost { CompilerResult(succeeded = true) }) { diagnostics { snapshot("") } }
     assertCompiler("invalid", "2.4.21", CompilerHost { CompilerResult(succeeded = false, diagnostics = listOf(CompilerDiagnostic(CompilerDiagnosticSeverity.ERROR, "any error"))) }) { fails() }
     assertCompiler("invalid", "2.4.21", CompilerHost { CompilerResult(succeeded = false) }, record = SnapshotRecording.MISSING) { fails() }
-    assertCompiler("invalid", "2.4.21", CompilerHost { CompilerResult(succeeded = false) }, record = SnapshotRecording.NONE) { diagnostics { snapshot("") } }
+    assertFailsWith<AssertionError> {
+      assertCompiler("invalid", "2.4.21", CompilerHost { CompilerResult(succeeded = false) }, record = SnapshotRecording.NONE) { diagnostics { snapshot("") } }
+    }
     assertFailsWith<AssertionError> { assertCompiler("invalid", "2.4.21", CompilerHost { CompilerResult(succeeded = false) }) {} }
     assertFailsWith<AssertionError> { assertCompiler("valid", "2.4.21", CompilerHost { CompilerResult(succeeded = true) }) { fails() } }
     assertFailsWith<AssertionError> { assertCompiler("valid", "2.4.21", CompilerHost { CompilerResult(true) }, record = SnapshotRecording.NONE) }
@@ -279,9 +293,9 @@ class CompilerAssertionsTest {
   @Test fun `snapshot comparison preserves carriage returns`() {
     val actual = "first\r\nsecond\rthird"
     val host = CompilerHost { CompilerResult(true, captures = mapOf(CompilerSnapshotKind.FIR to actual)) }
-    assertCompiler("source", "2.4.21", host, fir = SnapshotExpectation(actual))
+    assertCompiler("source", "2.4.21", host) { fir(SnapshotExpectation(actual)) }
     assertFailsWith<AssertionError> {
-      assertCompiler("source", "2.4.21", host, fir = SnapshotExpectation("first\nsecond\nthird"))
+      assertCompiler("source", "2.4.21", host) { fir(SnapshotExpectation("first\nsecond\nthird")) }
     }
   }
 

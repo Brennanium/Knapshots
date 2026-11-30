@@ -79,6 +79,7 @@ class VersionedKspAssertionsTest {
 
   @Test fun `narrow compiler family is selected for generated source`() {
     assertKsp("input", "2.4.21", host, record = SnapshotRecording.NONE) {
+      fails()
       generated {
         default("wrong default")
         versioned("2.4.*", "wrong broad family")
@@ -92,6 +93,7 @@ class VersionedKspAssertionsTest {
     Files.writeString(file, "fun test() {\n  generated {\n    default()\n    versioned(\"2.4.*\")\n    versioned(\">=2.4.20 <2.5.0\")\n  }\n}\n")
     assertFailsWith<AssertionError> {
       assertKsp("input", "2.4.21", host, record = SnapshotRecording.MISSING) {
+        fails()
         generated { default(); versioned("2.4.*", location = InlineSnapshotLocation(file, 4)); versioned(">=2.4.20 <2.5.0", location = InlineSnapshotLocation(file, 5)) }
       }
     }

@@ -28,7 +28,7 @@ class CompilerRecordingDefaultsTest {
       System.setProperty("user.dir", directory.toString())
       System.setProperty("knapshots.compiler.record", "missing")
       val failure = assertFailsWith<AssertionError> {
-        assertCompiler(source = "class Example", fir = snapshot())
+        assertCompiler(source = "class Example") { fir() }
       }
       assertContains(failure.message.orEmpty(), "review and rerun")
       assertContains(Files.readString(copy), "generated FIR")
@@ -56,7 +56,7 @@ class CompilerRecordingDefaultsTest {
       val output = Files.readString(copy)
       assertContains(output, "generated FIR")
       assertContains(output, "generated IR")
-      assertContains(output, "diagnostics { snapshot(")
+      assertContains(output, "diagnostics(")
     } finally {
       System.setProperty("user.dir", previousDirectory)
       if (previousRecording == null) System.clearProperty("knapshots.compiler.record") else System.setProperty("knapshots.compiler.record", previousRecording)
@@ -65,21 +65,21 @@ class CompilerRecordingDefaultsTest {
 
   @Test fun `project defaults record a version override and explicit arguments take precedence`(@TempDir directory: Path) {
     val file = directory.resolve("ExampleTest.kt")
-    Files.writeString(file, "fun example() {\n  assertCompiler(source = \"example\", fir = SnapshotExpectation(\"shared\"))\n}\n")
+    Files.writeString(file, "fun example() {\n  fir(SnapshotExpectation(\"shared\"))\n}\n")
     val oldRecord = System.getProperty("knapshots.compiler.record")
     val oldVersion = System.getProperty("knapshots.compiler.recordVersion")
     try {
       System.setProperty("knapshots.compiler.record", "missing")
       System.setProperty("knapshots.compiler.recordVersion", "true")
       assertFailsWith<AssertionError> {
-        assertCompiler("class Example", fir = SnapshotExpectation("shared"), location = InlineSnapshotLocation(file, 2))
+        assertCompiler("class Example") { fir(SnapshotExpectation("shared"), location = InlineSnapshotLocation(file, 2)) }
       }
       val recorded = Files.readString(file)
       assertContains(recorded, KotlinCompilerVersion.VERSION)
       assertContains(recorded, "generated FIR")
       dev.knapshots.testing.snapshot.withSnapshotRecording(SnapshotRecording.ALL) {
-        assertFailsWith<IllegalStateException> {
-          assertCompiler("class Example", fir = snapshot(), record = SnapshotRecording.NONE, location = InlineSnapshotLocation(file, 2))
+        assertFailsWith<AssertionError> {
+          assertCompiler("class Example", record = SnapshotRecording.NONE) { fir(location = InlineSnapshotLocation(file, 2)) }
         }
       }
       assertEquals(recorded, Files.readString(file))

@@ -23,8 +23,9 @@ import org.jetbrains.kotlin.psi.KtStringTemplateExpression
 @OptIn(CompilerConfiguration.Internals::class, ExperimentalCompilerApi::class)
 internal object InlineCompilerSnapshots {
   private val lock = Any()
-  private data class Rewrite(val compiledLine: Int, val addedLines: Int)
+  private data class Rewrite(val compiledLine: Int, val compiledOffset: Int, val addedLines: Int)
   private data class SourceHistory(
+    val baseline: String,
     var current: String,
     val versions: MutableSet<String>,
     val rewrites: MutableList<Rewrite>,
@@ -50,10 +51,6 @@ internal object InlineCompilerSnapshots {
     check(expectedSource == null || original == expectedSource || history?.versions?.contains(expectedSource) == true) {
       "Source changed while compilation was running: $file."
     }
-    check(history?.rewrites?.none { it.compiledLine == line } != false) {
-      "This assertion has already been recorded in this test run: $file:$line."
-    }
-    val currentLine = line + history?.rewrites.orEmpty().filter { it.compiledLine < line }.sumOf { it.addedLines }
     // The embedded parser expects an IDE home even outside an IDE process.
     if (System.getProperty("idea.home.path") == null) {
       System.setProperty("idea.home.path", Path.of(System.getProperty("user.dir")).toAbsolutePath().toString())
@@ -62,19 +59,30 @@ internal object InlineCompilerSnapshots {
     try {
       val configuration = CompilerConfiguration().apply { extensionsStorage = CompilerPluginRegistrar.ExtensionStorage() }
       val environment = KotlinCoreEnvironment.createForTests(disposable, configuration, EnvironmentConfigFiles.JVM_CONFIG_FILES)
-      val parsed = KtPsiFactory(environment.project).createFile(original)
-      fun lineOf(offset: Int) = original.take(offset).count { it == '\n' } + 1
-      val matchingCalls = PsiTreeUtil.collectElementsOfType(parsed, KtCallExpression::class.java).filter {
-        it.calleeExpression?.text == assertionName &&
-          currentLine in lineOf(it.textRange.startOffset)..lineOf(it.textRange.endOffset)
+      val factory = KtPsiFactory(environment.project)
+      fun selectCall(text: String, targetLine: Int): KtCallExpression {
+        val parsed = factory.createFile(text)
+        fun lineOf(offset: Int) = text.take(offset).count { it == '\n' } + 1
+        val matching = PsiTreeUtil.collectElementsOfType(parsed, KtCallExpression::class.java).filter {
+          it.calleeExpression?.text == assertionName &&
+            targetLine in lineOf(it.textRange.startOffset)..lineOf(it.textRange.endOffset)
+        }
+        // Reject unrelated same-named calls while selecting an outer call over nested arguments.
+        val candidates = matching.filter { candidate -> matching.none { other ->
+          other !== candidate && PsiTreeUtil.isAncestor(other, candidate, true)
+        } }
+        require(candidates.size == 1) { "Expected exactly one $assertionName call at $file:$line, found ${candidates.size}." }
+        return candidates.single()
       }
-      // A generic phase assertion can contain snapshot() as its argument. Select the outer
-      // call while still rejecting unrelated calls that happen to share a line.
-      val candidates = matchingCalls.filter { candidate -> matchingCalls.none { other ->
-        other !== candidate && PsiTreeUtil.isAncestor(other, candidate, true)
-      } }
-      require(candidates.size == 1) { "Expected exactly one $assertionName call at $file:$line, found ${candidates.size}." }
-      val call = candidates.single()
+      val baseline = history?.baseline ?: original
+      val compiledOffset = selectCall(baseline, line).textRange.startOffset
+      check(history?.rewrites?.none { it.compiledOffset == compiledOffset } != false) {
+        "This assertion has already been recorded in this test run: $file:$line."
+      }
+      val currentLine = line + history?.rewrites.orEmpty().filter {
+        it.compiledLine < line || (it.compiledLine == line && it.compiledOffset < compiledOffset)
+      }.sumOf { it.addedLines }
+      val call = selectCall(original, currentLine)
       val args = call.valueArgumentList ?: error("assertCompiler has no argument list at $file:$line.")
       val edits = mutableListOf<Triple<Int, Int, String>>()
       val additions = mutableListOf<Pair<String, String>>()
@@ -93,6 +101,13 @@ internal object InlineCompilerSnapshots {
         require(expression is KtStringTemplateExpression) { "Snapshot must be a literal string, got ${expression.text}." }
         edits += Triple(expression.textRange.startOffset, expression.textRange.endOffset, literal(value))
       }
+      fun versionedCall(old: KtStringTemplateExpression, value: String, locationArgument: org.jetbrains.kotlin.psi.ValueArgument?) {
+        val location = locationArgument?.getArgumentExpression()?.text?.let { ", location = $it" } ?: ""
+        val selector = version.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$")
+        val replacement = "$assertionName {\n${indentation}  default(${old.text}$location)\n" +
+          "${indentation}  versioned(\"$selector\", ${literal(value)}$location)\n$indentation}"
+        edits += Triple(call.textRange.startOffset, call.textRange.endOffset, replacement)
+      }
       val implicitBlocks = values.entries.filter { argumentNames[it.key] in setOf("__generatedBlock", "__firBlock", "__irBlock", "__diagnosticsBlock") }
       if (implicitBlocks.isNotEmpty()) {
         require(!versioned) { "Record shared snapshots before version-specific output." }
@@ -103,7 +118,7 @@ internal object InlineCompilerSnapshots {
             "__generatedBlock" -> "generated(${literal(entry.value)})"
             "__firBlock" -> "fir(${literal(entry.value)})"
             "__irBlock" -> "ir(${literal(entry.value)})"
-            else -> "diagnostics { snapshot(${literal(entry.value)}) }"
+            else -> "diagnostics(${literal(entry.value)})"
           }
         }
         val lambda = call.lambdaArguments.singleOrNull()?.getLambdaExpression()
@@ -117,22 +132,38 @@ internal object InlineCompilerSnapshots {
         }
       }
       if (assertionName == "diagnostics") {
-        require(!versioned && values.size == 1 && args.arguments.size <= 1 && call.lambdaArguments.isEmpty()) {
-          "Record a shared diagnostics() snapshot before version-specific output."
+        require(values.size == 1 && args.arguments.size <= 2 && call.lambdaArguments.isEmpty()) {
+          "Unsupported diagnostics() arguments."
         }
-        val argument = args.arguments.singleOrNull()
-        require(argument == null || argument.getArgumentName()?.asName?.asString() in listOf(null, "location")) {
+        val expectedArgument = args.arguments.firstOrNull { argument ->
+          argument.getArgumentName()?.asName?.asString() == "expected" ||
+            (argument.getArgumentName() == null && argument.getArgumentExpression() is KtStringTemplateExpression)
+        }
+        require(expectedArgument == null || expectedArgument.getArgumentExpression() is KtStringTemplateExpression) {
+          "Diagnostic snapshot must be a literal string."
+        }
+        val locationArgument = args.arguments.singleOrNull { it !== expectedArgument }
+        require(locationArgument == null || locationArgument.getArgumentName() != null || locationArgument.getArgumentExpression() is KtCallExpression) {
+          "Cannot distinguish a diagnostic snapshot expression from a positional location; use a literal snapshot or name the location argument."
+        }
+        require(locationArgument == null || locationArgument.getArgumentName()?.asName?.asString() in listOf(null, "location")) {
           "Unsupported diagnostics() argument."
         }
-        val location = argument?.getArgumentExpression()?.text?.let { ", location = $it" } ?: ""
+        val location = locationArgument?.getArgumentExpression()?.text?.let { ", location = $it" } ?: ""
         val value = values.values.single()
-        edits += Triple(call.textRange.startOffset, call.textRange.endOffset, "diagnostics { snapshot(${literal(value)}$location) }")
+        if (versioned) {
+          val old = expectedArgument?.getArgumentExpression() as? KtStringTemplateExpression
+            ?: error("Record a shared diagnostics() snapshot before version-specific output.")
+          versionedCall(old, value, locationArgument)
+        } else {
+          edits += Triple(call.textRange.startOffset, call.textRange.endOffset, "diagnostics(${literal(value)}$location)")
+        }
       } else for ((kind, value) in values) {
         val name = argumentNames[kind] ?: error("Unsupported inline snapshot kind: ${kind.name}.")
         if (name in setOf("__generatedBlock", "__firBlock", "__irBlock", "__diagnosticsBlock")) continue
         val named = args.arguments.filter { it.getArgumentName()?.asName?.asString() == name }
         val positional = args.arguments.filter { it.getArgumentName() == null }
-        val special = assertionName in setOf("sourceDiagnosticsSnapshot", "snapshot", "fixedSource", "generated", "fir", "ir", "bytecode", "default", "versioned") && name == "expected"
+        val special = assertionName in setOf("snapshot", "fixedSource", "generated", "fir", "ir", "bytecode", "default", "versioned") && name == "expected"
         val matches = if (named.isNotEmpty() || !special) named else {
           val first = positional.firstOrNull()?.getArgumentExpression()
           val second = positional.getOrNull(1)?.getArgumentExpression()
@@ -157,7 +188,7 @@ internal object InlineCompilerSnapshots {
               val label = if (selector.getArgumentName() != null) "expected = " else ""
               edits += Triple(selector.textRange.endOffset, selector.textRange.endOffset, ", $label${literal(value)}")
             }
-          } else if (assertionName in setOf("sourceDiagnosticsSnapshot", "snapshot", "fixedSource", "generated", "fir", "ir", "bytecode", "default") && name == "expected") {
+          } else if (assertionName in setOf("snapshot", "fixedSource", "generated", "fir", "ir", "bytecode", "default") && name == "expected") {
             val first = args.arguments.firstOrNull()
             val insert = first?.textRange?.startOffset ?: args.rightParenthesis?.textRange?.startOffset ?: error("Missing closing parenthesis.")
             val replacement = if (first == null) literal(value) else "expected = ${literal(value)}, "
@@ -166,9 +197,17 @@ internal object InlineCompilerSnapshots {
           continue
         }
         val rawExpression = argument.getArgumentExpression()
-        if (assertionName in setOf("sourceDiagnosticsSnapshot", "snapshot", "fixedSource", "generated", "fir", "ir", "bytecode", "default", "versioned") && name == "expected" && rawExpression is KtStringTemplateExpression) {
-          require(!versioned) { "Version-specific recording requires a SnapshotExpectation." }
-          setExpression(rawExpression, value)
+        if (assertionName in setOf("snapshot", "fixedSource", "generated", "fir", "ir", "bytecode", "default", "versioned") && name == "expected" && rawExpression is KtStringTemplateExpression) {
+          if (versioned) {
+            require(assertionName in setOf("generated", "fir", "ir", "bytecode")) {
+              "Version-specific recording requires an explicit versioned block."
+            }
+            val otherArguments = args.arguments.filter { it !== argument }
+            require(otherArguments.size <= 1 && otherArguments.all { it.getArgumentName()?.asName?.asString() == "location" }) {
+              "Unsupported arguments for version-specific recording."
+            }
+            versionedCall(rawExpression, value, otherArguments.singleOrNull())
+          } else setExpression(rawExpression, value)
           continue
         }
         val expression = rawExpression as? KtCallExpression
@@ -244,10 +283,10 @@ internal object InlineCompilerSnapshots {
         if (attributes != null) Files.setPosixFilePermissions(temporary, attributes.readAttributes().permissions())
         Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         if (compiledSourceLine) {
-          val state = history ?: SourceHistory(original, mutableSetOf(original), mutableListOf()).also { histories[key] = it }
+          val state = history ?: SourceHistory(original, original, mutableSetOf(original), mutableListOf()).also { histories[key] = it }
           state.current = updated
           state.versions.add(updated)
-          state.rewrites.add(Rewrite(line, updated.count { it == '\n' } - original.count { it == '\n' }))
+          state.rewrites.add(Rewrite(line, compiledOffset, updated.count { it == '\n' } - original.count { it == '\n' }))
         }
       } finally {
         Files.deleteIfExists(temporary)
@@ -269,7 +308,7 @@ internal object InlineCompilerSnapshots {
     val stageKey = stage.toAbsolutePath().normalize()
     try {
       Files.copy(file, stage, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
-      if (previous != null) histories[stageKey] = SourceHistory(previous.current, previous.versions.toMutableSet(), previous.rewrites.toMutableList())
+      if (previous != null) histories[stageKey] = SourceHistory(previous.baseline, previous.current, previous.versions.toMutableSet(), previous.rewrites.toMutableList())
       for (update in updates) {
         val captures = update.values.mapKeys { CompilerSnapshotKind(it.key) }
         write(stage, update.location.line, captures, version, if (update.assertionName in setOf("default", "versioned")) false else versioned, update.expectedSource,

@@ -81,8 +81,9 @@ public class EditorExpectations internal constructor(
   private var expectedSourceDiagnosticSnapshot: String? = null
   private var hasSourceDiagnosticSnapshot = false
   private var sourceSnapshotLocation: EditorSnapshotLocation? = null
-  private var sourceSnapshotCall: String = "sourceDiagnosticsSnapshot"
+  private var sourceSnapshotCall: String = "diagnostics"
   private var hasDiagnosticBlock = false
+  private val diagnosticGrouping = dev.knapshots.testing.snapshot.internal.DiagnosticGrouping()
 
   /** Groups default expectations; equivalent to placing them at the assertion level. */
   public fun default(block: EditorExpectations.() -> Unit) {
@@ -137,9 +138,22 @@ public class EditorExpectations internal constructor(
     sourceSnapshotCall = "diagnostics"
   }
 
+  public fun diagnostics(expected: String, location: EditorSnapshotLocation? = null) {
+    diagnostics { snapshot(expected, location) }
+    sourceSnapshotCall = "diagnostics"
+  }
+
+  public fun error(messageContains: String, location: String? = null, file: String? = null, line: Int? = null, column: Int? = null) {
+    diagnosticGrouping.individual { diagnostics { error(messageContains, location, file, line, column) } }
+  }
+
+  public fun warning(messageContains: String, location: String? = null, file: String? = null, line: Int? = null, column: Int? = null) {
+    diagnosticGrouping.individual { diagnostics { warning(messageContains, location, file, line, column) } }
+  }
+
   public fun diagnostics(block: DiagnosticExpectations.() -> Unit) {
     check(checkDiagnostics) { "Diagnostic checking is disabled for this editor assertion." }
-    check(expectedDiagnosticSnapshot == null && !hasSourceDiagnosticSnapshot && !hasDiagnosticBlock) { "Diagnostics can only be specified once." }
+    diagnosticGrouping.begin(hasDiagnosticBlock, expectedDiagnosticSnapshot != null || hasSourceDiagnosticSnapshot, expectedDiagnostics.isNotEmpty())
     hasDiagnosticBlock = true
     DiagnosticExpectations(expectedDiagnostics, ideBuild, ideRelease, { expected, location ->
       check(expectedDiagnostics.isEmpty() && !hasSourceDiagnosticSnapshot) { "Diagnostic snapshots and individual diagnostic expectations cannot be combined." }
@@ -162,27 +176,13 @@ public class EditorExpectations internal constructor(
     check(!hasSourceDiagnosticSnapshot || expectedDiagnostics.isEmpty()) { "Diagnostic snapshots and individual diagnostic expectations cannot be combined." }
   }
 
-  /** Compare all captured diagnostics as text, including warnings. Recording is not yet supported. */
-  public fun diagnosticsSnapshot(expected: String) {
+  /** Compare raw host diagnostic text when source context is unavailable. Recording is not supported. */
+  public fun rawDiagnostics(expected: String) {
     check(checkDiagnostics) { "Diagnostic checking is disabled for this editor assertion." }
     check(expectedDiagnosticSnapshot == null && !hasSourceDiagnosticSnapshot && !hasDiagnosticBlock) {
       "Diagnostic snapshots and individual diagnostic expectations cannot be combined or repeated."
     }
     expectedDiagnosticSnapshot = trimSnapshotIndent(expected).trimEnd('\n', '\r')
-  }
-
-  /** Compare diagnostics in source context; requires a source-hosted assertion. */
-  public fun sourceDiagnosticsSnapshot(expected: String? = null, location: EditorSnapshotLocation? = null) {
-    check(checkDiagnostics) { "Diagnostic checking is disabled for this editor assertion." }
-    check(expectedDiagnosticSnapshot == null && !hasSourceDiagnosticSnapshot && !hasDiagnosticBlock) {
-      "Diagnostic snapshots and individual diagnostic expectations cannot be combined or repeated."
-    }
-    hasSourceDiagnosticSnapshot = true
-    expectedSourceDiagnosticSnapshot = expected?.let(::trimSnapshotIndent)?.trimEnd('\n', '\r')
-    if (dev.knapshots.testing.snapshot.mayRecordSnapshot(recording, expected == null)) {
-      val frames = Throwable().stackTrace
-      deferredSourceSnapshotLocation = { location ?: discoverEditorSnapshotLocation(frames) }
-    }
   }
 
   public fun reference(expression: String): ReferenceExpectation {
@@ -314,7 +314,7 @@ public class DiagnosticExpectations internal constructor(
   internal fun finish() { versions?.let { recordVersioned(it.selected(ideBuild, ideRelease)) } }
 
   /** Compare or record all diagnostics rendered against the source. */
-  public fun snapshot(expected: String? = null, location: EditorSnapshotLocation? = null) = recordSnapshot(expected, location)
+  internal fun snapshot(expected: String? = null, location: EditorSnapshotLocation? = null) = recordSnapshot(expected, location)
   public fun error(messageContains: String, location: String? = null, file: String? = null, line: Int? = null, column: Int? = null) = expect(DiagnosticSeverity.ERROR, messageContains, location, file, line, column)
   public fun warning(messageContains: String, location: String? = null, file: String? = null, line: Int? = null, column: Int? = null) = expect(DiagnosticSeverity.WARNING, messageContains, location, file, line, column)
 

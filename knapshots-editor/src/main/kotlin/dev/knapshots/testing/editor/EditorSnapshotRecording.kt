@@ -53,7 +53,7 @@ private object EditorRecorder {
 internal fun editorSnapshotUpdate(location: EditorSnapshotLocation, output: String, assertionName: String, argumentName: String = "expected") =
   SnapshotRecordUpdate(location.file, location.line, assertionName, mapOf(argumentName to output), location.original)
 
-internal fun recordEditorSnapshot(location: EditorSnapshotLocation, output: String, assertionName: String = "sourceDiagnosticsSnapshot", argumentName: String = "expected") =
+internal fun recordEditorSnapshot(location: EditorSnapshotLocation, output: String, assertionName: String = "diagnostics", argumentName: String = "expected") =
   EditorRecorder.record(listOf(editorSnapshotUpdate(location, output, assertionName, argumentName)))
 
 internal fun recordEditorSnapshots(updates: List<SnapshotRecordUpdate>) = EditorRecorder.record(updates)

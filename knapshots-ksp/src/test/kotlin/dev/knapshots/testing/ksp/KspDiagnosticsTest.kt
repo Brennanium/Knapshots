@@ -24,21 +24,20 @@ class KspDiagnosticsTest {
       KspDiagnostic(KspDiagnosticSeverity.ERROR, "invalid name"),
       KspDiagnostic(KspDiagnosticSeverity.ERROR, "invalid type"),
     )) }
-    assertKsp("source", "2.4.21", host, succeeds = false, expectedDiagnostics = listOf(
-      KspDiagnosticExpectation(KspDiagnosticSeverity.ERROR, "invalid"),
-      KspDiagnosticExpectation(KspDiagnosticSeverity.ERROR, "invalid name"),
-    ))
+    assertKsp("source", "2.4.21", host) {
+      fails()
+      error("invalid")
+      error("invalid name")
+    }
     assertFailsWith<AssertionError> {
-      assertKsp("source", "2.4.21", host, succeeds = false, expectedDiagnostics = listOf(
-        KspDiagnosticExpectation(KspDiagnosticSeverity.ERROR, "invalid name"),
-      ))
+      assertKsp("source", "2.4.21", host) { fails(); error("invalid name") }
     }
   }
 
   @Test fun `validates execution separately from compilation`() {
     val failedRun = KspHost { KspResult(true, emptyMap(), executionSucceeded = false) }
-    assertKsp("source", "2.4.21", failedRun, mainClass = "ExampleKt", executionSucceeds = false)
-    assertFailsWith<AssertionError> { assertKsp("source", "2.4.21", failedRun, mainClass = "ExampleKt") }
-    assertFailsWith<AssertionError> { assertKsp("source", "2.4.21", failedRun, succeeds = false, mainClass = "ExampleKt") }
+    assertKsp("source", "2.4.21", failedRun, mainClass = "ExampleKt", executionSucceeds = false) { succeeds() }
+    assertFailsWith<AssertionError> { assertKsp("source", "2.4.21", failedRun, mainClass = "ExampleKt") { succeeds() } }
+    assertFailsWith<AssertionError> { assertKsp("source", "2.4.21", failedRun, mainClass = "ExampleKt") { fails() } }
   }
 }

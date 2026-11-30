@@ -95,9 +95,9 @@ class EditorAssertionsTest {
 
   @Test fun `diagnostics can be compared through a shared text snapshot strategy`() {
     val editor = observations(listOf(EditorDiagnostic(DiagnosticSeverity.ERROR, "Unknown name", "A.kt:1")))
-    assertEditor(editor) { diagnosticsSnapshot("ERROR at A.kt:1: Unknown name") }
+    assertEditor(editor) { rawDiagnostics("ERROR at A.kt:1: Unknown name") }
     val failure = assertFailsWith<AssertionError> {
-      assertEditor(editor) { diagnosticsSnapshot("ERROR at A.kt:1: Different error") }
+      assertEditor(editor) { rawDiagnostics("ERROR at A.kt:1: Different error") }
     }
     assertContains(failure.message.orEmpty(), "Diagnostic snapshot differs")
     assertContains(failure.message.orEmpty(), "+ ERROR at A.kt:1: Unknown name")
@@ -107,18 +107,18 @@ class EditorAssertionsTest {
     assertFailsWith<IllegalStateException> {
       assertEditor(observations()) {
         diagnostics { error("expected") }
-        diagnosticsSnapshot("")
+        rawDiagnostics("")
       }
     }
     assertFailsWith<IllegalStateException> {
       assertEditor(observations()) {
         diagnostics {}
-        diagnosticsSnapshot("")
+        rawDiagnostics("")
       }
     }
     assertFailsWith<IllegalStateException> {
       assertEditor(observations()) {
-        diagnosticsSnapshot("")
+        rawDiagnostics("")
         diagnostics { warning("expected") }
       }
     }
@@ -134,14 +134,14 @@ class EditorAssertionsTest {
       assertEditor(source, checkDiagnostics = false) { diagnostics { error("unexpected") } }
     }
     assertFailsWith<IllegalStateException> {
-      assertEditor(source, checkDiagnostics = false) { diagnosticsSnapshot("") }
+      assertEditor(source, checkDiagnostics = false) { rawDiagnostics("") }
     }
     assertFailsWith<IllegalStateException> { assertEditor(source) {} }
   }
   @Test fun `diagnostic snapshots preserve carriage returns`() {
     val editor = observations(listOf(EditorDiagnostic(DiagnosticSeverity.ERROR, "first\r\nsecond")))
-    assertEditor(editor) { diagnosticsSnapshot("ERROR: first\r\nsecond") }
-    assertFailsWith<AssertionError> { assertEditor(editor) { diagnosticsSnapshot("ERROR: first\nsecond") } }
+    assertEditor(editor) { rawDiagnostics("ERROR: first\r\nsecond") }
+    assertFailsWith<AssertionError> { assertEditor(editor) { rawDiagnostics("ERROR: first\nsecond") } }
   }
 
 }

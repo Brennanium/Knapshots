@@ -87,7 +87,7 @@ class KotlinEditorFixtureTest : EditorFixtureTestCase() {
       annotation class Reject
       @Reject class Disallowed
     """) {
-      sourceDiagnosticsSnapshot("""
+      diagnostics("""
         package fixture
         annotation class Reject
         @Reject class Disallowed
@@ -102,11 +102,11 @@ class KotlinEditorFixtureTest : EditorFixtureTestCase() {
     val file = java.nio.file.Files.createTempFile("knapshots-editor-record", ".kt")
     val previous = System.getProperty("knapshots.editor.record")
     try {
-      java.nio.file.Files.writeString(file, "fun test() {\n  diagnostics { snapshot() }\n}\n")
+      java.nio.file.Files.writeString(file, "fun test() {\n  diagnostics()\n}\n")
       System.setProperty("knapshots.editor.record", "missing")
       try {
         assertEditor(fileName = "Rejected.kt", source = "package fixture\nannotation class Reject\n@Reject class Disallowed") {
-          diagnostics { snapshot(location = dev.knapshots.testing.editor.EditorSnapshotLocation(file, 2)) }
+          diagnostics(location = dev.knapshots.testing.editor.EditorSnapshotLocation(file, 2))
         }
         fail("Recording must fail the test for review")
       } catch (error: AssertionError) {
@@ -115,7 +115,7 @@ class KotlinEditorFixtureTest : EditorFixtureTestCase() {
       val recorded = java.nio.file.Files.readString(file)
       assertTrue(recorded.contains("@Reject class Disallowed"))
       assertTrue(recorded.contains("error: [REJECTED] Fixture rejects Disallowed"))
-      assertTrue(recorded.contains("snapshot(\"\"\""))
+      assertTrue(recorded.contains("diagnostics(\"\"\""))
     } finally {
       if (previous == null) System.clearProperty("knapshots.editor.record") else System.setProperty("knapshots.editor.record", previous)
       java.nio.file.Files.deleteIfExists(file)
@@ -136,7 +136,7 @@ class KotlinEditorFixtureTest : EditorFixtureTestCase() {
         assertTrue(error.message.orEmpty().contains("Recorded editor diagnostics"))
       }
       val recorded = java.nio.file.Files.readString(file)
-      assertTrue(recorded.contains("diagnostics { snapshot("))
+      assertTrue(recorded.contains("diagnostics("))
       assertTrue(recorded.contains("error: [REJECTED] Fixture rejects Disallowed"))
     } finally {
       java.nio.file.Files.deleteIfExists(file)

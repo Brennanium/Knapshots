@@ -68,18 +68,18 @@ class EditorSourceHostTest {
       }
     }
     assertEditor("val x = missing", host) {
-      sourceDiagnosticsSnapshot("val x = missing\n        ^\nerror: Unresolved reference")
+      diagnostics("val x = missing\n        ^\nerror: Unresolved reference")
       reference("missing").isUnresolved()
     }
-    assertFailsWith<AssertionError> { assertEditor("val x = missing", host) { sourceDiagnosticsSnapshot("") } }
+    assertFailsWith<AssertionError> { assertEditor("val x = missing", host) { diagnostics("") } }
     assertFailsWith<IllegalStateException> {
-      assertEditor("val x = missing", host) { sourceDiagnosticsSnapshot(""); diagnostics { error("Unresolved") } }
+      assertEditor("val x = missing", host) { diagnostics(""); diagnostics { error("Unresolved") } }
     }
   }
 
   @Test fun `records source diagnostics in an isolated worker`(@TempDir directory: Path) {
     val file = directory.resolve("SnapshotTest.kt")
-    val original = "fun test() {\n  sourceDiagnosticsSnapshot()\n}\n"
+    val original = "fun test() {\n  diagnostics()\n}\n"
     Files.writeString(file, original)
     val host = EditorSourceHost {
       object : EditorObservations {
@@ -91,14 +91,14 @@ class EditorSourceHostTest {
     try {
       System.setProperty("knapshots.editor.record", "missing")
       val error = assertFailsWith<AssertionError> {
-        assertEditor("val x = missing", host) { sourceDiagnosticsSnapshot(location = EditorSnapshotLocation(file, 2)) }
+        assertEditor("val x = missing", host) { diagnostics(location = EditorSnapshotLocation(file, 2)) }
       }
       assertContains(error.message.orEmpty(), "Recorded editor diagnostics")
       val recorded = Files.readString(file)
       assertContains(recorded, "val x = missing")
       assertContains(recorded, "error: Unresolved reference")
       System.setProperty("knapshots.editor.record", "none")
-      assertEditor("val x = missing", host) { sourceDiagnosticsSnapshot("val x = missing\n        ^\nerror: Unresolved reference") }
+      assertEditor("val x = missing", host) { diagnostics("val x = missing\n        ^\nerror: Unresolved reference") }
     } finally {
       if (previous == null) System.clearProperty("knapshots.editor.record") else System.setProperty("knapshots.editor.record", previous)
     }
@@ -142,7 +142,7 @@ class EditorSourceHostTest {
     try {
       System.setProperty("knapshots.editor.record", "missing")
       assertFailsWith<AssertionError> { assertEditor("val x = missing", host) { diagnostics(EditorSnapshotLocation(file, 2)) } }
-      assertContains(Files.readString(file), "diagnostics { snapshot(")
+      assertContains(Files.readString(file), "diagnostics(")
       assertContains(Files.readString(file), "error: Unresolved reference")
     } finally {
       if (previous == null) System.clearProperty("knapshots.editor.record") else System.setProperty("knapshots.editor.record", previous)
@@ -215,7 +215,7 @@ class EditorSourceHostTest {
     assertFailsWith<AssertionError> {
       assertEditor("val x = missing", host, record = SnapshotRecording.MISSING, location = EditorSnapshotLocation(file, 2))
     }
-    assertContains(Files.readString(file), "assertEditor(\"val x = missing\") { diagnostics { snapshot(")
+    assertContains(Files.readString(file), "assertEditor(\"val x = missing\") { diagnostics(")
     assertContains(Files.readString(file), "error: Unresolved")
     assertEditor("val x = missing", host, record = SnapshotRecording.NONE) {
       diagnostics { snapshot("val x = missing\n        ^\nerror: Unresolved") }
@@ -245,7 +245,7 @@ class EditorSourceHostTest {
     try {
       System.clearProperty("knapshots.editor.record")
       assertFailsWith<AssertionError> { assertEditor("class Example", host, location = EditorSnapshotLocation(file, 2)) }
-      assertContains(Files.readString(file), "diagnostics { snapshot(")
+      assertContains(Files.readString(file), "diagnostics(")
     } finally {
       if (previous == null) System.clearProperty("knapshots.editor.record") else System.setProperty("knapshots.editor.record", previous)
     }
@@ -307,7 +307,7 @@ class EditorSourceHostTest {
       System.setProperty("user.dir", directory.toString())
       System.clearProperty("knapshots.editor.record")
       assertFailsWith<AssertionError> { assertEditor("class Example", host) }
-      assertContains(Files.readString(copy), "assertEditor(\"class Example\", host) { diagnostics { snapshot(")
+      assertContains(Files.readString(copy), "assertEditor(\"class Example\", host) { diagnostics(")
     } finally {
       System.setProperty("user.dir", previousDirectory)
       if (previousRecording == null) System.clearProperty("knapshots.editor.record") else System.setProperty("knapshots.editor.record", previousRecording)

@@ -15,7 +15,11 @@ public data class CompilerSnapshotKind(val name: String) {
   }
 }
 
-/** An inline default and compiler-version overrides, including explicit ranges. */
+/**
+ * Internal representation shared with the KSP assertion module.
+ *
+ * @suppress
+ */
 public data class SnapshotExpectation(
   val default: String,
   val versions: Map<String, String> = emptyMap(),
@@ -29,7 +33,7 @@ public data class SnapshotExpectation(
  * Compare named compiler captures using expectations for the compiler actually used to compile.
  * The caller owns compiler setup and capture; this assertion layer has no plugin-specific logic.
  */
-public fun assertCompilerSnapshots(
+internal fun assertCompilerSnapshots(
   source: String,
   compilerVersion: String,
   expected: Map<CompilerSnapshotKind, SnapshotExpectation>,
@@ -57,8 +61,10 @@ public fun assertCompilerSnapshots(
 public typealias SnapshotRecording = dev.knapshots.testing.snapshot.SnapshotRecording
 
 /** Requests a phase whose initial inline expectation will be recorded. */
+/** @suppress */
 public fun snapshot(): SnapshotExpectation = SnapshotExpectation("", missing = true)
 
+/** @suppress */
 public fun shouldRecordSnapshot(
   expectation: SnapshotExpectation,
   actual: String,

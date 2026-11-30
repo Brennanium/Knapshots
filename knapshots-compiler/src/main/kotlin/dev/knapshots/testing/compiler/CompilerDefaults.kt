@@ -35,29 +35,18 @@ private fun configuredCompiler(): CompilerHost {
   ).withDefaultSnapshotKinds(if (pluginId == null) emptySet() else options.filterValues { it != null }.keys)
 }
 
-/** Compile with the project's configured host and the Kotlin compiler on the test runtime classpath. */
-public fun assertCompiler(
-  source: String,
-  fir: SnapshotExpectation? = null,
-  ir: SnapshotExpectation? = null,
-  record: SnapshotRecording = configuredRecording(),
-  recordVersion: Boolean = configuredRecordVersion(),
-  location: InlineSnapshotLocation? = null,
-  bytecode: SnapshotExpectation? = null,
-  diagnostics: SnapshotExpectation? = null,
-  additionalSources: List<CompilerSource> = emptyList(),
-) {
-  assertCompiler(source, KotlinCompilerVersion.VERSION, configuredCompiler(), fir, ir, record, recordVersion, location, bytecode, diagnostics, additionalSources)
-}
-
 /** Check compilation and diagnostics with the project's configured compiler. */
 public fun assertCompiler(
   source: String,
   record: SnapshotRecording = configuredRecording(),
   recordVersion: Boolean = configuredRecordVersion(),
-  block: CompilerExpectations.() -> Unit,
+  fileName: String = "Main.kt",
+  additionalSources: List<CompilerSource> = emptyList(),
+  location: InlineSnapshotLocation? = null,
+  block: CompilerExpectations.() -> Unit = {},
 ) {
-  assertCompiler(source, KotlinCompilerVersion.VERSION, configuredCompiler(), record = record, recordVersion = recordVersion, block = block)
+  assertCompiler(source, KotlinCompilerVersion.VERSION, configuredCompiler(), fileName = fileName,
+    record = record, recordVersion = recordVersion, location = location, additionalSources = additionalSources, block = block)
 }
 
 internal fun configuredRecording(): SnapshotRecording {

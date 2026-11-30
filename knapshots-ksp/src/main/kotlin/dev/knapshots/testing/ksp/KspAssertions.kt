@@ -25,7 +25,7 @@ public data class KspDependency(val name: String, val sources: List<KspSource>)
 public data class KspProcessorProject(val name: String, val sources: List<KspSource>, val providers: List<String>)
 public enum class KspDiagnosticSeverity { ERROR, WARNING, INFO }
 public data class KspDiagnostic(val severity: KspDiagnosticSeverity, val message: String, val file: String? = null, val line: Int? = null, val column: Int? = null)
-public data class KspDiagnosticExpectation(val severity: KspDiagnosticSeverity, val messageContains: String, val file: String? = null, val line: Int? = null, val column: Int? = null)
+internal data class KspDiagnosticExpectation(val severity: KspDiagnosticSeverity, val messageContains: String, val file: String? = null, val line: Int? = null, val column: Int? = null)
 public data class KspRequest(val sources: List<KspSource>, val compilerVersion: String, val dependencies: List<KspDependency> = emptyList(), val mainClass: String? = null, val processorProjects: List<KspProcessorProject> = emptyList())
 public data class KspResult(val succeeded: Boolean, val generatedFiles: Map<String, String>, val output: String = "", val diagnostics: List<KspDiagnostic> = emptyList(), val executionSucceeded: Boolean? = null)
 public fun interface KspHost { public fun process(request: KspRequest): KspResult }
@@ -44,7 +44,9 @@ public class KspExpectations internal constructor(private val recording: Snapsho
   internal var generatedLocation: InlineSnapshotLocation? = null
   internal var generatedOriginal: String? = null
   internal val diagnosticItems = mutableListOf<KspDiagnosticExpectation>()
+  internal val outputItems = mutableListOf<String>()
   internal var hasDiagnosticBlock = false
+  private val diagnosticGrouping = dev.knapshots.testing.snapshot.internal.DiagnosticGrouping()
   internal var hasDiagnosticSnapshot = false
   internal var expectedSnapshot: SnapshotExpectation? = null
   internal var snapshotLocation: InlineSnapshotLocation? = null
@@ -66,6 +68,7 @@ public class KspExpectations internal constructor(private val recording: Snapsho
     val selected = selectCompilerVersion(versionBranches.keys, compilerVersion) ?: return this
     val branch = KspExpectations(recording, recordVersion, compilerVersion).also { it.isBranch = true }.apply(versionBranches.getValue(selected))
     branch.outcome?.let { outcome = it }
+    if (branch.outputItems.isNotEmpty()) { outputItems.clear(); outputItems.addAll(branch.outputItems) }
     if (branch.hasGenerated) {
       hasGenerated = true; expectedGenerated = branch.expectedGenerated; generatedLocation = branch.generatedLocation
       generatedOriginal = branch.generatedOriginal; generatedCall = branch.generatedCall; generatedTarget = branch.generatedTarget
@@ -83,11 +86,16 @@ public class KspExpectations internal constructor(private val recording: Snapsho
     diagnosticTarget?.let { snapshotLocation = it(); originalSource = Files.readString(checkNotNull(snapshotLocation).file) }
     return this
   }
+  /** Checks unstructured processor output when a structured diagnostic is unavailable. */
+  public fun outputContains(text: String) {
+    require(text.isNotBlank()) { "Expected output text must not be blank." }
+    outputItems += text
+  }
   public fun succeeds() { check(outcome == null) { "Compilation outcome can only be specified once." }; outcome = true }
   public fun fails() { check(outcome == null) { "Compilation outcome can only be specified once." }; outcome = false }
   /** Compare or record the processor's generated source files. */
   public fun generated(expected: String? = null, location: InlineSnapshotLocation? = null) = configureGenerated(expected?.let(::SnapshotExpectation), location)
-  public fun generated(expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = configureGenerated(expected, location)
+  internal fun generated(expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = configureGenerated(expected, location)
   public fun generated(block: VersionedSnapshotExpectations.() -> Unit) {
     val entry = VersionedSnapshotExpectations().apply(block).selected(compilerVersion)
     check(!hasGenerated) { "Generated output can only be specified once." }
@@ -111,8 +119,18 @@ public class KspExpectations internal constructor(private val recording: Snapsho
     diagnostics { snapshot(location = location) }
     snapshotCall = "diagnostics"
   }
+  public fun diagnostics(expected: String, location: InlineSnapshotLocation? = null) {
+    diagnostics { snapshot(expected, location) }
+    snapshotCall = "diagnostics"
+  }
+  public fun error(messageContains: String, file: String? = null, line: Int? = null, column: Int? = null) {
+    diagnosticGrouping.individual { diagnostics { error(messageContains, file, line, column) } }
+  }
+  public fun warning(messageContains: String, file: String? = null, line: Int? = null, column: Int? = null) {
+    diagnosticGrouping.individual { diagnostics { warning(messageContains, file, line, column) } }
+  }
   public fun diagnostics(block: KspDiagnosticExpectations.() -> Unit) {
-    check(!hasDiagnosticBlock) { "Diagnostics can only be specified once." }
+    diagnosticGrouping.begin(hasDiagnosticBlock, hasDiagnosticSnapshot, diagnosticItems.isNotEmpty())
     hasDiagnosticBlock = true
     KspDiagnosticExpectations(diagnosticItems, compilerVersion, { expected, location ->
       check(!hasDiagnosticSnapshot && diagnosticItems.isEmpty()) { "Diagnostic snapshots and individual expectations cannot be combined." }
@@ -149,8 +167,8 @@ public class KspDiagnosticExpectations internal constructor(
   }
   internal fun finish() { versions?.let { recordVersioned(it.selected(compilerVersion)) } }
 
-  public fun snapshot(expected: String? = null, location: InlineSnapshotLocation? = null) = recordSnapshot(expected?.let(::SnapshotExpectation), location)
-  public fun snapshot(expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = recordSnapshot(expected, location)
+  internal fun snapshot(expected: String? = null, location: InlineSnapshotLocation? = null) = recordSnapshot(expected?.let(::SnapshotExpectation), location)
+  internal fun snapshot(expected: SnapshotExpectation, location: InlineSnapshotLocation? = null) = recordSnapshot(expected, location)
   public fun error(messageContains: String, file: String? = null, line: Int? = null, column: Int? = null) =
     expect(KspDiagnosticSeverity.ERROR, messageContains, file, line, column)
   public fun warning(messageContains: String, file: String? = null, line: Int? = null, column: Int? = null) =
@@ -168,12 +186,8 @@ public fun assertKsp(
   source: String,
   compilerVersion: String = System.getProperty("knapshots.ksp.kotlinVersion") ?: org.jetbrains.kotlin.config.KotlinCompilerVersion.VERSION,
   host: KspHost = configuredKspHost(),
-  generated: SnapshotExpectation? = null,
   additionalSources: List<KspSource> = emptyList(),
   fileName: String = "Main.kt",
-  succeeds: Boolean? = null,
-  diagnostics: List<String> = emptyList(),
-  expectedDiagnostics: List<KspDiagnosticExpectation>? = null,
   dependencies: List<KspDependency> = emptyList(),
   processorProjects: List<KspProcessorProject> = emptyList(),
   mainClass: String? = null,
@@ -181,33 +195,39 @@ public fun assertKsp(
   record: SnapshotRecording = configuredRecording(),
   recordVersion: Boolean = System.getProperty("knapshots.ksp.recordVersion", "false").toBooleanStrict(),
   location: InlineSnapshotLocation? = null,
-  diagnosticSnapshot: SnapshotExpectation? = null,
   block: (KspExpectations.() -> Unit)? = null,
 ) {
   require(compilerVersion.isNotBlank()) { "A compiler version is required." }
   val expectations = KspExpectations(record, recordVersion, compilerVersion).also { if (block != null) it.block() }.resolveVersions().prepareRecordingTargets()
-  check(!expectations.hasGenerated || generated == null) { "Generated output cannot be specified both in the block and in a parameter." }
-  check(!expectations.hasDiagnosticBlock || (expectedDiagnostics == null && diagnosticSnapshot == null && diagnostics.isEmpty())) {
-    "The diagnostics block cannot be combined with diagnostic parameters."
-  }
-  val wantedSuccess = expectations.outcome ?: succeeds
-  val inputOnly = wantedSuccess == null && !expectations.hasDiagnosticBlock && expectedDiagnostics == null &&
-    diagnosticSnapshot == null && diagnostics.isEmpty() && generated == null && !expectations.hasGenerated && mainClass == null
+  val wantedSuccess = expectations.outcome
+  val inputOnly = wantedSuccess == null && !expectations.hasDiagnosticBlock &&
+    expectations.outputItems.isEmpty() && !expectations.hasGenerated
   val autoDiagnostics = inputOnly && record != SnapshotRecording.NONE
   val autoGenerated = autoDiagnostics
-  val wantedDiagnostics = if (expectations.hasDiagnosticBlock && !expectations.hasDiagnosticSnapshot) expectations.diagnosticItems else expectedDiagnostics
+  val wantedDiagnostics = if (expectations.hasDiagnosticBlock && !expectations.hasDiagnosticSnapshot) expectations.diagnosticItems else null
   val sources = listOf(KspSource(fileName, source)) + additionalSources
   require(sources.map { it.fileName }.distinct().size == sources.size) { "Source file names must be unique." }
-  val couldRecordLegacy = listOfNotNull(generated, diagnosticSnapshot).any {
-    dev.knapshots.testing.snapshot.mayRecordSnapshot(record, it.missing, recordVersion)
-  }
-  val target = if (couldRecordLegacy || autoDiagnostics) location ?: discoverInlineSnapshotLocation() else null
+  val target = if (autoDiagnostics) location ?: discoverInlineSnapshotLocation() else null
   val original = target?.let { Files.readString(it.file) }
   val result = host.process(KspRequest(sources.map { it.copy(text = it.text.trimIndent()) }, compilerVersion,
     dependencies.map { dependency -> dependency.copy(sources = dependency.sources.map { it.copy(text = it.text.trimIndent()) }) }, mainClass, processorProjects.map { processor -> processor.copy(sources = processor.sources.map { it.copy(text = it.text.trimIndent()) }) }))
+  if (!result.succeeded && wantedSuccess == null && !inputOnly && !expectations.hasDiagnosticBlock) {
+    throw AssertionError("KSP compilation failed without an expected failure or diagnostic assertion.\n${result.output}")
+  }
+  if (mainClass != null && !result.succeeded && wantedSuccess != false) {
+    throw AssertionError("Cannot execute $mainClass because KSP compilation failed.\n${result.output}")
+  }
+  if (!result.succeeded && wantedSuccess == null && (inputOnly || expectations.hasDiagnosticSnapshot) &&
+    result.diagnostics.none { it.severity == KspDiagnosticSeverity.ERROR }) {
+    throw AssertionError("KSP compilation failed without a captured error diagnostic; assert the failure explicitly.\n${result.output}")
+  }
+  if (!result.succeeded && wantedSuccess == null && expectations.hasDiagnosticBlock && !expectations.hasDiagnosticSnapshot &&
+    expectations.diagnosticItems.none { it.severity == KspDiagnosticSeverity.ERROR }) {
+    throw AssertionError("KSP compilation failed without an expected error diagnostic; assert the failure explicitly.\n${result.output}")
+  }
   if (wantedSuccess != null && result.succeeded != wantedSuccess) throw AssertionError("Expected KSP compilation to ${if (wantedSuccess) "succeed" else "fail"}, but it ${if (result.succeeded) "succeeded" else "failed"}.\n${result.output}")
   if (inputOnly && record == SnapshotRecording.NONE) throw AssertionError("Missing generated output and diagnostic snapshots; enable recording to insert them.")
-  diagnostics.forEach { expected ->
+  expectations.outputItems.forEach { expected ->
     if (!result.output.contains(expected)) throw AssertionError("Missing diagnostic containing '$expected'.\n${result.output}")
   }
   if (mainClass != null && result.succeeded && result.executionSucceeded != executionSucceeds) {
@@ -221,10 +241,9 @@ public fun assertKsp(
       for (index in result.diagnostics.indices) {
         val actual = result.diagnostics[index]
         if (visited[index] || actual.severity != item.severity || !actual.message.contains(item.messageContains) ||
-          (item.file != null && if (expectations.hasDiagnosticBlock)
-            actual.file?.replace('\\', '/')?.removePrefix("src/main/kotlin/") != item.file.replace('\\', '/').removePrefix("src/main/kotlin/")
-            else actual.file != item.file) ||
-          (expectations.hasDiagnosticBlock && item.file == null && (item.line != null || item.column != null) &&
+          (item.file != null &&
+            actual.file?.replace('\\', '/')?.removePrefix("src/main/kotlin/") != item.file.replace('\\', '/').removePrefix("src/main/kotlin/")) ||
+          (item.file == null && (item.line != null || item.column != null) &&
             actual.file?.replace('\\', '/')?.removePrefix("src/main/kotlin/") != fileName.replace('\\', '/')) ||
           (item.line != null && actual.line != item.line) ||
           (item.column != null && actual.column != item.column)) continue
@@ -242,7 +261,7 @@ public fun assertKsp(
   val actual = result.generatedFiles.toSortedMap().entries.joinToString("\n\n") { (name, text) ->
     "// FILE: $name\n${text.trimEnd('\n', '\r')}"
   }
-  val renderedDiagnostics = if (diagnosticSnapshot != null || expectations.hasDiagnosticSnapshot || autoDiagnostics) {
+  val renderedDiagnostics = if (expectations.hasDiagnosticSnapshot || autoDiagnostics) {
     renderCompilerDiagnostics(sources.map { source -> CompilerSource(source.fileName, source.text.trimIndent()) },
       result.diagnostics.map { item ->
         CompilerDiagnostic(when (item.severity) {
@@ -256,8 +275,6 @@ public fun assertKsp(
       })
   } else null
   val updates = mutableMapOf<String, String>()
-  if (generated != null && shouldRecordSnapshot(generated, actual, compilerVersion, record, recordVersion)) updates["generated"] = actual
-  if (diagnosticSnapshot != null && shouldRecordSnapshot(diagnosticSnapshot, checkNotNull(renderedDiagnostics), compilerVersion, record, recordVersion)) updates["diagnosticSnapshot"] = renderedDiagnostics
   if (autoGenerated) updates["__generatedBlock"] = actual
   if (autoDiagnostics) updates["__diagnosticsBlock"] = checkNotNull(renderedDiagnostics)
   val generatedExpectation = if (expectations.hasGenerated) expectations.expectedGenerated ?: dev.knapshots.testing.compiler.snapshot() else null
@@ -296,13 +313,7 @@ public fun assertKsp(
     if (checkNotNull(dslExpectation).missing) throw AssertionError("Missing diagnostic snapshot; enable recording to insert it.")
     if (dslDifference != null) throw AssertionError("KSP diagnostic snapshot differs:\n${dslDifference.message}")
   }
-  fun compare(name: String, expectation: SnapshotExpectation, output: String) {
-    if (expectation.missing) throw AssertionError("Missing $name snapshot; enable recording to insert it.")
-    val difference = compareSnapshot(output.trimEnd('\n', '\r'), trimSnapshotIndent(expectation.forVersion(compilerVersion)).trimEnd('\n', '\r'), textSnapshotting)
-    if (difference != null) throw AssertionError("$name for Kotlin $compilerVersion differs.\n${difference.message}")
-  }
-  if (generated != null) compare("Generated KSP source", generated, actual)
-  if (diagnosticSnapshot != null) compare("KSP diagnostic snapshot", diagnosticSnapshot, checkNotNull(renderedDiagnostics))
+
 }
 
 /** Provides a processor host for all assertions in a test runtime. */

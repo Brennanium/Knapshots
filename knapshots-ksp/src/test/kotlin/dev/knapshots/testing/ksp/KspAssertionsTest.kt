@@ -19,13 +19,13 @@ class KspAssertionsTest {
   }
 
   @Test fun `compares sorted generated files and additional sources`() {
-    assertKsp("class Input", "2.4.21", host, generated = SnapshotExpectation("""
+    assertKsp("class Input", "2.4.21", host, additionalSources = listOf(KspSource("Other.kt", "class Other"))) { generated(SnapshotExpectation("""
       // FILE: kotlin/a/A.kt
       class A
 
       // FILE: kotlin/z/Z.kt
       class Z
-    """), additionalSources = listOf(KspSource("Other.kt", "class Other")))
+    """)) }
   }
 
   @Test fun `records generated source and diagnostics together atomically`(@TempDir directory: Path) {
@@ -43,7 +43,7 @@ class KspAssertionsTest {
     val recorded = Files.readString(file)
     assertContains(recorded, "generated(")
     assertContains(recorded, "// FILE: kotlin/Out.kt")
-    assertContains(recorded, "diagnostics { snapshot(")
+    assertContains(recorded, "diagnostics(")
     assertContains(recorded, "warning: notice")
   }
 
@@ -95,10 +95,10 @@ class KspAssertionsTest {
     val recorded = Files.readString(file)
     assertContains(recorded, "generated(")
     assertContains(recorded, "class Partial")
-    assertContains(recorded, "diagnostics { snapshot(")
+    assertContains(recorded, "diagnostics(")
     assertContains(recorded, "error: bad")
     val stubs = "class Diagnostics { fun snapshot(value: String) {} }\n" +
-      "class Expectations { fun generated(value: String) {} ; fun diagnostics(block: Diagnostics.() -> Unit) {} }\n" +
+      "class Expectations { fun generated(value: String) {} ; fun diagnostics(value: String) {} ; fun diagnostics(block: Diagnostics.() -> Unit) {} }\n" +
       "fun assertKsp(source: String, block: Expectations.() -> Unit) {}\n"
     val rewritten = dev.knapshots.testing.compiler.EmbeddedCompilerHost().compile(dev.knapshots.testing.compiler.CompilerRequest(
       listOf(dev.knapshots.testing.compiler.CompilerSource("Rewritten.kt", stubs + recorded)), org.jetbrains.kotlin.config.KotlinCompilerVersion.VERSION, emptySet(),
@@ -108,13 +108,29 @@ class KspAssertionsTest {
       generated("// FILE: kotlin/Partial.kt\nclass Partial")
       diagnostics { snapshot("invalid\n^\nerror: bad") }
     }
-    assertKsp("invalid", "2.4.21", failed, record = SnapshotRecording.NONE) {
-      generated("// FILE: kotlin/Partial.kt\nclass Partial")
+    assertFailsWith<AssertionError> {
+      assertKsp("invalid", "2.4.21", failed, record = SnapshotRecording.NONE) {
+        generated("// FILE: kotlin/Partial.kt\nclass Partial")
+      }
     }
     assertKsp("invalid", "2.4.21", failed, record = SnapshotRecording.MISSING) { fails() }
     assertKsp("invalid", "2.4.21", KspHost { KspResult(false, emptyMap(), "unparsed failure") }, record = SnapshotRecording.MISSING) { fails() }
-    assertKsp("invalid", "2.4.21", KspHost { KspResult(false, emptyMap(), "unparsed failure") }, record = SnapshotRecording.NONE) { diagnostics { snapshot("") } }
+    assertFailsWith<AssertionError> {
+      assertKsp("invalid", "2.4.21", KspHost { KspResult(false, emptyMap(), "unparsed failure") }, record = SnapshotRecording.NONE) { diagnostics("") }
+    }
     assertFailsWith<AssertionError> { assertKsp("invalid", "2.4.21", failed, record = SnapshotRecording.NONE) }
+  }
+
+  @Test fun `entry point does not disable input only recording`(@TempDir directory: Path) {
+    val file = directory.resolve("WithMain.kt")
+    Files.writeString(file, "fun test() {\n  assertKsp(\"input\", mainClass = \"MainKt\")\n}\n")
+    val executable = KspHost { KspResult(true, mapOf("Out.kt" to "class Out"), executionSucceeded = true) }
+    val error = assertFailsWith<AssertionError> {
+      assertKsp("input", "2.4.21", executable, mainClass = "MainKt", record = SnapshotRecording.MISSING, location = InlineSnapshotLocation(file, 2))
+    }
+    assertContains(error.message.orEmpty(), "Recorded")
+    assertContains(Files.readString(file), "generated(")
+    assertContains(Files.readString(file), "diagnostics(")
   }
 
   @Test fun `missing mode compares existing snapshots without locating test source`(@TempDir directory: Path) {
@@ -139,7 +155,7 @@ class KspAssertionsTest {
         assertKsp("class Input", "2.4.21", KspHost { KspResult(true, emptyMap()) }, location = InlineSnapshotLocation(file, 2))
       }
       assertContains(Files.readString(file), "generated(")
-      assertContains(Files.readString(file), "diagnostics { snapshot(")
+      assertContains(Files.readString(file), "diagnostics(")
     } finally {
       if (previous == null) System.clearProperty("knapshots.ksp.record") else System.setProperty("knapshots.ksp.record", previous)
     }
@@ -208,57 +224,62 @@ class KspAssertionsTest {
 
   @Test fun `checks failure and diagnostics`() {
     val failed = KspHost { KspResult(false, emptyMap(), "error: invalid property") }
-    assertKsp("class Input", "2.4.21", failed, succeeds = false, diagnostics = listOf("invalid property"))
+    assertKsp("class Input", "2.4.21", failed) {
+      outputContains("invalid property")
+      fails()
+    }
     assertFailsWith<AssertionError> { assertKsp("class Input", "2.4.21", failed) }
-    assertFailsWith<AssertionError> { assertKsp("class Input", "2.4.21", failed, succeeds = false, diagnostics = listOf("different")) }
+    assertFailsWith<AssertionError> { assertKsp("class Input", "2.4.21", failed) {
+      outputContains("different")
+      fails()
+    } }
   }
 
   @Test fun `records generated output and refuses mismatches when recording is disabled`(@TempDir directory: Path) {
     val file = directory.resolve("ExampleTest.kt")
-    Files.writeString(file, "fun test() {\n  assertKsp(source = \"example\", generated = snapshot())\n}\n")
+    Files.writeString(file, "fun test() {\n  generated()\n}\n")
     val failure = assertFailsWith<AssertionError> {
-      assertKsp("class Input", "2.4.21", host, generated = snapshot(),
+      assertKsp("class Input", "2.4.21", host,
         additionalSources = listOf(KspSource("Other.kt", "class Other")),
-        record = SnapshotRecording.MISSING, location = InlineSnapshotLocation(file, 2))
+        record = SnapshotRecording.MISSING) { generated(location = InlineSnapshotLocation(file, 2)) }
     }
     assertContains(failure.message.orEmpty(), "review and rerun")
     val recorded = Files.readString(file)
-    assertContains(recorded, "generated = SnapshotExpectation(")
+    assertContains(recorded, "generated(\"\"\"")
     assertContains(recorded, "// FILE: kotlin/a/A.kt")
     assertFailsWith<AssertionError> {
-      assertKsp("class Input", "2.4.21", host, generated = SnapshotExpectation("wrong"),
-        additionalSources = listOf(KspSource("Other.kt", "class Other")))
+      assertKsp("class Input", "2.4.21", host,
+        additionalSources = listOf(KspSource("Other.kt", "class Other"))) { generated(SnapshotExpectation("wrong")) }
     }
     assertEquals(recorded, Files.readString(file))
   }
 
   @Test fun `does not record if compilation outcome or diagnostics do not match`(@TempDir directory: Path) {
     val file = directory.resolve("ExampleTest.kt")
-    val original = "fun test() {\n  assertKsp(source = \"example\", generated = snapshot())\n}\n"
+    val original = "fun test() {\n  generated()\n}\n"
     Files.writeString(file, original)
     assertFailsWith<AssertionError> {
-      assertKsp("class Input", "2.4.21", KspHost { KspResult(false, emptyMap(), "error") },
-        generated = snapshot(), succeeds = true, record = SnapshotRecording.MISSING, location = InlineSnapshotLocation(file, 2))
+      assertKsp("class Input", "2.4.21", KspHost { KspResult(false, emptyMap(), "error") }, record = SnapshotRecording.MISSING) { generated(location = InlineSnapshotLocation(file, 2)); succeeds() }
     }
     assertEquals(original, Files.readString(file))
   }
 
   @Test fun `uses compiler version snapshot selectors`() {
-    assertKsp("class Input", "2.5.0-dev-10106", host, generated = SnapshotExpectation("fallback", mapOf("2.5.*" to """
+    assertKsp("class Input", "2.5.0-dev-10106", host, additionalSources = listOf(KspSource("Other.kt", "class Other"))) { generated(SnapshotExpectation("fallback", mapOf("2.5.*" to """
       // FILE: kotlin/a/A.kt
       class A
 
       // FILE: kotlin/z/Z.kt
       class Z
-    """)), additionalSources = listOf(KspSource("Other.kt", "class Other")))
+    """))) }
   }
   @Test fun `records a version override without changing the default`(@TempDir directory: Path) {
     val file = directory.resolve("Versioned.kt")
-    Files.writeString(file, "fun test() {\n  assertKsp(source = \"example\", generated = SnapshotExpectation(\"shared\"))\n}\n")
+    Files.writeString(file, "fun test() {\n  generated(SnapshotExpectation(\"shared\"))\n}\n")
     assertFailsWith<AssertionError> {
-      assertKsp("class Input", "2.5.0", host, generated = SnapshotExpectation("shared"),
+      assertKsp("class Input", "2.5.0", host,
         additionalSources = listOf(KspSource("Other.kt", "class Other")), record = SnapshotRecording.MISSING,
-        recordVersion = true, location = InlineSnapshotLocation(file, 2))
+        recordVersion = true) { generated(SnapshotExpectation("shared"), location = InlineSnapshotLocation(file, 2)) }
     }
     val result = Files.readString(file)
     assertContains(result, "shared")
@@ -268,15 +289,14 @@ class KspAssertionsTest {
 
   @Test fun `does not overwrite external source edits during processing`(@TempDir directory: Path) {
     val file = directory.resolve("Edited.kt")
-    val original = "fun test() {\n  assertKsp(source = \"example\", generated = snapshot())\n}\n"
+    val original = "fun test() {\n  generated()\n}\n"
     Files.writeString(file, original)
     val editingHost = KspHost {
       Files.writeString(file, original + "// developer edit\n")
       KspResult(true, mapOf("kotlin/Generated.kt" to "class Generated"))
     }
     val failure = assertFailsWith<AssertionError> {
-      assertKsp("class Input", "2.4.21", editingHost, generated = snapshot(), record = SnapshotRecording.MISSING,
-        location = InlineSnapshotLocation(file, 2))
+      assertKsp("class Input", "2.4.21", editingHost, record = SnapshotRecording.MISSING) { generated(location = InlineSnapshotLocation(file, 2)) }
     }
     assertContains(failure.message.orEmpty(), "Could not record inline snapshot")
     assertEquals(original + "// developer edit\n", Files.readString(file))
@@ -285,9 +305,9 @@ class KspAssertionsTest {
   @Test fun `generated snapshots preserve carriage returns`() {
     val generated = "first\r\nsecond\rthird"
     val fake = KspHost { KspResult(true, mapOf("kotlin/Out.kt" to generated)) }
-    assertKsp("class Input", "2.4.21", fake, generated = SnapshotExpectation("// FILE: kotlin/Out.kt\n$generated"))
+    assertKsp("class Input", "2.4.21", fake) { generated(SnapshotExpectation("// FILE: kotlin/Out.kt\n$generated")) }
     assertFailsWith<AssertionError> {
-      assertKsp("class Input", "2.4.21", fake, generated = SnapshotExpectation("// FILE: kotlin/Out.kt\nfirst\nsecond\nthird"))
+      assertKsp("class Input", "2.4.21", fake) { generated(SnapshotExpectation("// FILE: kotlin/Out.kt\nfirst\nsecond\nthird")) }
     }
   }
 

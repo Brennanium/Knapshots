@@ -97,6 +97,49 @@ class InlineCompilerSnapshotsTest {
   }
 
   @Test
+  fun `version-specific recording upgrades direct snapshots to versioned blocks`(@TempDir directory: Path) {
+    for (name in listOf("fir", "ir", "bytecode", "generated", "diagnostics")) {
+      val file = directory.resolve("$name.kt")
+      val original = "fun test() {\n  $name(\"shared\")\n}\n"
+      Files.writeString(file, original)
+      recordInlineSnapshots(InlineSnapshotLocation(file, 2), name, mapOf("expected" to "version output"), "2.5.0", recordVersion = true)
+      val recorded = Files.readString(file)
+      assertContains(recorded, "$name {")
+      assertContains(recorded, "default(\"shared\")")
+      assertContains(recorded, "versioned(\"2.5.0\",")
+      assertContains(recorded, "version output")
+    }
+  }
+
+  @Test
+  fun `versioned recording preserves an explicit location`(@TempDir directory: Path) {
+    val file = directory.resolve("Location.kt")
+    Files.writeString(file, "fun test() {\n  fir(expected = \"shared\", location = here)\n}\n")
+    recordInlineSnapshots(InlineSnapshotLocation(file, 2), "fir", mapOf("expected" to "version output"), "2.5.0", recordVersion = true)
+    val recorded = Files.readString(file)
+    assertContains(recorded, "default(\"shared\", location = here)")
+    assertContains(recorded, "location = here)")
+  }
+
+  @Test
+  fun `a batch records distinct same-line assertions in either order`(@TempDir directory: Path) {
+    val original = "fun test() { fir(); ir() }\n"
+    for ((name, assertions) in listOf("forward" to listOf("fir", "ir"), "reverse" to listOf("ir", "fir"))) {
+      val file = directory.resolve("$name.kt")
+      Files.writeString(file, original)
+      val location = InlineSnapshotLocation(file, 1)
+      val updates = assertions.map { assertion -> InlineSnapshotUpdate(location, assertion, mapOf("expected" to "$assertion output"), original) }
+      recordInlineSnapshotBatch(updates, "2.4.21")
+      val recorded = Files.readString(file)
+      assertContains(recorded, "fir output")
+      assertContains(recorded, "ir output")
+      assertTrue(recorded.indexOf("fir output") < recorded.indexOf("ir output"))
+      assertFailsWith<IllegalStateException> { recordInlineSnapshotBatch(listOf(updates.first()), "2.4.21") }
+      assertEquals(recorded, Files.readString(file))
+    }
+  }
+
+  @Test
   fun `a batch preserves source history for later recordings`(@TempDir directory: Path) {
     val file = directory.resolve("Batch.kt")
     val original = "fun first() {\n  fir()\n}\nfun second() {\n  ir()\n}\nfun third() {\n  bytecode()\n}\n"

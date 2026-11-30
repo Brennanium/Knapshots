@@ -50,20 +50,19 @@ class CompilerDiagnosticRenderingTest {
   @Test fun `records real failed compilation and then compares snapshot`(@TempDir directory: Path) {
     val source = "val count: Int = \"hello\""
     val file = directory.resolve("Test.kt")
-    Files.writeString(file, "fun test() {\n  assertCompiler(source = \"example\", diagnostics = snapshot())\n}\n")
+    Files.writeString(file, "fun test() {\n  diagnostics()\n}\n")
     val host = EmbeddedCompilerHost()
     val version = KotlinCompilerVersion.VERSION
     val failure = assertFailsWith<AssertionError> {
-      assertCompiler(source, version, host, diagnostics = snapshot(), record = SnapshotRecording.MISSING,
-        location = InlineSnapshotLocation(file, 2))
+      assertCompiler(source, version, host, record = SnapshotRecording.MISSING) { diagnostics(location = InlineSnapshotLocation(file, 2)) }
     }
-    assertContains(failure.message.orEmpty(), "Recorded inline snapshots")
+    assertContains(failure.message.orEmpty(), "Recorded diagnostics")
     val result = host.compile(CompilerRequest(listOf(CompilerSource("Main.kt", source)), version, emptySet()))
     val output = renderCompilerDiagnostics(listOf(CompilerSource("Main.kt", source)), result.diagnostics)
-    assertContains(Files.readString(file), "diagnostics = SnapshotExpectation(")
+    assertContains(Files.readString(file), "diagnostics(\"\"\"")
     assertContains(Files.readString(file), "error:")
-    assertCompiler(source, version, host, diagnostics = SnapshotExpectation(output))
-    assertFailsWith<AssertionError> { assertCompiler(source, version, host, diagnostics = SnapshotExpectation("")) }
+    assertCompiler(source, version, host) { diagnostics { snapshot(SnapshotExpectation(output)) } }
+    assertFailsWith<AssertionError> { assertCompiler(source, version, host) { diagnostics { snapshot(SnapshotExpectation("")) } } }
   }
 
   @Test fun `diagnostic block records and compares a compiler error`(@TempDir directory: Path) {
@@ -97,7 +96,7 @@ class CompilerDiagnosticRenderingTest {
       }
     }
     assertContains(error.message.orEmpty(), "Recorded diagnostics")
-    assertContains(Files.readString(file), "diagnostics { snapshot(")
+    assertContains(Files.readString(file), "diagnostics(")
   }
 
   @Test fun `diagnostic block records a compiler version override`(@TempDir directory: Path) {
@@ -125,7 +124,7 @@ class CompilerDiagnosticRenderingTest {
   }
 
   @Test fun `empty diagnostics snapshot checks clean compilation`() {
-    assertCompiler("val count = 1", KotlinCompilerVersion.VERSION, EmbeddedCompilerHost(), diagnostics = SnapshotExpectation(""))
+    assertCompiler("val count = 1", KotlinCompilerVersion.VERSION, EmbeddedCompilerHost()) { diagnostics { snapshot(SnapshotExpectation("")) } }
   }
   @Test fun `real compiler range accounts for supplementary unicode characters`() {
     val source = "val marker = \"😀\"; val value = unknownIdentifier"

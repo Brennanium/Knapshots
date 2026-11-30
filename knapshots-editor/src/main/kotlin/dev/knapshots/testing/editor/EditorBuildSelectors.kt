@@ -80,23 +80,23 @@ internal fun selectEditorBuild(selectors: Set<String>, build: String, release: (
 /** Source-context diagnostic snapshots selected using the actual IDE build and release. */
 public class EditorVersionedSnapshots {
   internal data class Entry(val expected: String?, val location: EditorSnapshotLocation?, val frames: Array<StackTraceElement>, val call: String)
-  private var fallback: Entry? = null
-  private val overrides = linkedMapOf<String, Entry>()
+  private val variants = dev.knapshots.testing.snapshot.internal.SnapshotVariants<Entry>(
+    "A versioned editor snapshot requires default(...).", "IDE selector",
+  )
 
   public fun default(expected: String? = null, location: EditorSnapshotLocation? = null) {
-    check(fallback == null) { "A default snapshot was already specified." }
-    fallback = Entry(expected, location, Throwable().stackTrace, "default")
+    variants.default(Entry(expected, location, Throwable().stackTrace, "default"))
   }
 
   public fun versioned(selector: String, expected: String? = null, location: EditorSnapshotLocation? = null) {
-    check(selector !in overrides) { "Duplicate IDE selector: $selector." }
-    overrides[selector] = Entry(expected, location, Throwable().stackTrace, "versioned")
+    variants.versioned(selector, Entry(expected, location, Throwable().stackTrace, "versioned"))
   }
 
-  internal fun selected(build: String?, release: () -> EditorRelease?): Entry {
-    val default = requireNotNull(fallback) { "A versioned editor snapshot requires default(...)." }
-    if (overrides.isEmpty()) return default
-    val actual = requireNotNull(build) { "The editor host did not provide an IDE build; versioned editor assertions require the actual build." }
-    return selectEditorBuild(overrides.keys, actual, release)?.let(overrides::getValue) ?: default
+  internal fun selected(build: String?, release: () -> EditorRelease?): Entry = variants.selected { selectors ->
+    if (selectors.isEmpty()) null else {
+      val actual = requireNotNull(build) { "The editor host did not provide an IDE build; versioned editor assertions require the actual build." }
+      selectEditorBuild(selectors, actual, release)
+    }
   }
+
 }

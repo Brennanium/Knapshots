@@ -36,8 +36,7 @@ class KPathsCompilerIntegrationTest {
     Files.writeString(testSource, "fun test() {\n  assertCompiler(source = \"example\", fir = snapshot(), ir = snapshot())\n}\n")
     assertFailsWith<AssertionError> {
       assertCompiler("import dev.kpaths.annotations.Pathable\n@Pathable data class Person(val name: String)",
-        KotlinCompilerVersion.VERSION, host, fir = snapshot(), ir = snapshot(), record = SnapshotRecording.MISSING,
-        location = InlineSnapshotLocation(testSource, 2))
+        KotlinCompilerVersion.VERSION, host, record = SnapshotRecording.MISSING) { fir(location = InlineSnapshotLocation(testSource, 2)); ir(location = InlineSnapshotLocation(testSource, 2)) }
     }
     assertContains(Files.readString(testSource), "SnapshotExpectation(")
   }
