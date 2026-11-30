@@ -11,7 +11,7 @@ repositories { mavenCentral(); intellijPlatform { defaultRepositories() } }
 
 dependencies {
   intellijPlatform {
-    local(providers.gradleProperty("kpaths.idePath").orElse(providers.gradleProperty("knapshots.idePath")).orElse("/Applications/Android Studio.app"))
+    local(providers.gradleProperty("knapshots.idePath").orElse("/Applications/Android Studio.app"))
     bundledPlugin("com.intellij.java")
     bundledPlugin("org.jetbrains.kotlin")
     testFramework(org.jetbrains.intellij.platform.gradle.TestFrameworkType.Platform, configurationName = "compileOnly")

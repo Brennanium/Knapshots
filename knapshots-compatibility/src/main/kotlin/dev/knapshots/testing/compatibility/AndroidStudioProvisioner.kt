@@ -36,7 +36,7 @@ public class AndroidStudioProvisioner internal constructor(
       } finally {
         if (mounted) {
           // The IDE's bundled JBR may still be held by a Gradle daemon after tests finish.
-          // The image is our temporary read-only mount; mirror KPaths' targeted cleanup.
+          // The image is our temporary read-only mount, so detach only this mount.
           command("hdiutil", "detach", "-force", temporary.toString())
           mounted = false
         }

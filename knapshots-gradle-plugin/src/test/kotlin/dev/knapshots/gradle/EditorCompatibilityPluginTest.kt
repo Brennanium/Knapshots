@@ -209,7 +209,7 @@ class EditorCompatibilityPluginTest {
       <download><link>https://example.test/a-mac_arm.dmg</link><checksum>${"a".repeat(64)}</checksum></download></item></releases>"""
     Files.writeString(dir.resolve("releases.xml"), feed)
     val driver = dir.resolve("editor-driver.sh")
-    Files.writeString(driver, "#!/bin/sh\nprintf '%s\\n' \"\$2\" >> ide.txt\nprintf '%s\\n' \"\$KNAPSHOTS_IDE_PATH\" > ide-env.txt\nprintf '%s\\n' \"\$KPATHS_TEST_CHECKOUT\" > checkout-env.txt\nprintf '%s\\n' \"\$KNAPSHOTS_IDE_RELEASE_BUILD|\$KNAPSHOTS_IDE_RELEASE_VERSION|\$KNAPSHOTS_IDE_RELEASE_NAME\" > release-env.txt\necho editor-driver-ran\n")
+    Files.writeString(driver, "#!/bin/sh\nprintf '%s\\n' \"\$2\" >> ide.txt\nprintf '%s\\n' \"\$KNAPSHOTS_IDE_PATH\" > ide-env.txt\nprintf '%s\\n' \"\$EXAMPLE_TEST_CHECKOUT\" > checkout-env.txt\nprintf '%s\\n' \"\$KNAPSHOTS_IDE_RELEASE_BUILD|\$KNAPSHOTS_IDE_RELEASE_VERSION|\$KNAPSHOTS_IDE_RELEASE_NAME\" > release-env.txt\necho editor-driver-ran\n")
     check(driver.toFile().setExecutable(true))
     Files.writeString(dir.resolve("build.gradle.kts"), """
       plugins { id("io.github.brennanium.knapshots.compatibility") }
@@ -217,7 +217,7 @@ class EditorCompatibilityPluginTest {
         editorDriver.set(layout.projectDirectory.file("editor-driver.sh"))
         releaseFeed.set(layout.projectDirectory.file("releases.xml"))
         idePath.set(layout.projectDirectory.dir("studio"))
-        driverEnvironment.put("KPATHS_TEST_CHECKOUT", "/custom checkout")
+        driverEnvironment.put("EXAMPLE_TEST_CHECKOUT", "/custom checkout")
       }
     """.trimIndent())
     val result = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
