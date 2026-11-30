@@ -106,6 +106,22 @@ KEFS is the first IDE plugin integration exercised by Knapshots. The temporary p
 
 With KEFS' default lookup, the build and IDE JARs must use the same Maven group and artifact name so KEFS can associate them. They are different builds: the build JAR targets the project's Kotlin compiler, while the IDE JAR targets the IDE's bundled Kotlin compiler. The IDE repository's versions combine the IDE Kotlin compiler version and library version. For example, with library version `0.1.0` and IDE compiler version `2.4.20-ij262-52`, the IDE artifact version is `2.4.20-ij262-52-0.1.0`. A different artifact name needs a verified mapping; specifying a different name alone does not make KEFS match it.
 
+For an IDE plugin published to a remote Maven repository, use a URL instead of a local directory:
+
+```kotlin
+knapshots {
+  editor {
+    idePlugin {
+      kefs {
+        repositoryUrl.set("https://example.com/ide-maven")
+      }
+    }
+  }
+}
+```
+
+Use either `repository` or `repositoryUrl`, not both. The URL identifies the repository containing the plugin under test's IDE-compatible artifact; it is separate from the Knapshots adapter bundled with the runner.
+
 The compatibility orchestrator supplies the selected IDE and, when KEFS is enabled, its downloaded archive to the editor driver. The direct launcher installs the bundled Knapshots adapter and KEFS in an isolated IDE sandbox. An explicit `adapterArchive` can override the bundle. The test project's Gradle wrapper is used by default. The direct launcher has also been exercised from a separate consumer project.
 
 The bundled adapter is distributed with the editor runner. The previous Gradle-based launcher remains available through `knapshots.ideRunnerRoot`. Project-specific drivers can prepare their compiler-plugin artifacts and pass configuration to their tests.

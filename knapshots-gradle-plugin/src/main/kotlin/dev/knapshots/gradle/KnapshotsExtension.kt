@@ -30,6 +30,8 @@ public abstract class KefsConfiguration {
   /** Maven group and artifact of the IDE plugin loaded by KEFS. */
   public abstract val idePlugin: Property<String>
   public abstract val repository: DirectoryProperty
+  /** HTTP(S) Maven repository containing the IDE plugin, as an alternative to a local directory. */
+  public abstract val repositoryUrl: Property<String>
   public abstract val archive: RegularFileProperty
   public abstract val version: Property<String>
   public abstract val enabled: Property<Boolean>
@@ -112,6 +114,7 @@ internal class EditorProjectArguments(
     "idePath" to config.idePath.map { it.asFile.absolutePath },
     "repository" to config.repository.map { it.asFile.absolutePath },
     "kefsRepository" to config.idePlugin.kefs.repository.map { it.asFile.absolutePath },
+    "kefsRepositoryUrl" to config.idePlugin.kefs.repositoryUrl,
     "kotlinVersion" to config.kotlinVersion,
     "pluginId" to config.gradlePlugin.id,
     "pluginVersion" to config.gradlePlugin.version,

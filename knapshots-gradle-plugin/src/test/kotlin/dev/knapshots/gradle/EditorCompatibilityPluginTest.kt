@@ -90,7 +90,7 @@ class EditorCompatibilityPluginTest {
         }
         recording.set(dev.knapshots.testing.snapshot.SnapshotRecording.MISSING)
         recordCompilerVersion.set(true)
-        idePlugin { kefs { idePlugin.set("example:ide-plugin") } }
+        idePlugin { kefs { idePlugin.set("example:ide-plugin"); repositoryUrl.set("https://example.com/maven") } }
         dependencies.add("example:library:1")
       }
       tasks.register("inspectTestConfiguration") {
@@ -109,6 +109,7 @@ class EditorCompatibilityPluginTest {
           check("-Dknapshots.compiler.recordVersion=true" in args)
           check(args.any { it.startsWith("-Dknapshots.compiler.classpath=") && it.endsWith("runtime.jar") })
           check("-Dknapshots.editor.kefsCoordinate=example:ide-plugin" in args)
+          check("-Dknapshots.editor.kefsRepositoryUrl=https://example.com/maven" in args)
           check("-Dknapshots.editor.pluginVersion=3.4.5" in args)
           check("-Dknapshots.editor.kotlinVersion=2.4.21" in args)
           check(args.any { it.startsWith("-Dknapshots.editor.classpath=") && it.endsWith("runtime.jar") })

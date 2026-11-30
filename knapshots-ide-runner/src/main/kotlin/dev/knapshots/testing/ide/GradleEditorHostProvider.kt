@@ -46,12 +46,12 @@ public class GradleEditorHostProvider : EditorHostProvider {
       .replace("\\", "\\\\").replace(":", "\\:").replace(" ", "\\ ") + "\n"
     val kefs = optional("kefsVersion")
     if (kefs != null) {
-      val kefsRepo = Path.of(required("kefsRepository")).toRealPath()
+      val kefsRepo = kefsRepositorySetting(optional("kefsRepository"), optional("kefsRepositoryUrl"))
       val coordinate = required("kefsCoordinate")
       val enabled = optional("kefsEnabled")?.toBooleanStrict() ?: true
       additional[".idea/kotlin-plugins.xml"] = """
         <project version="4"><component name="KotlinPluginsSettings">
-          <option name="repositories"><map><entry key="local" value="${xml(kefsRepo.toString())};PATH" /></map></option>
+          <option name="repositories"><map><entry key="local" value="${xml(kefsRepo)}" /></map></option>
           <option name="plugins"><map><entry key="compiler" value="EXACT;$enabled;false;${xml(coordinate)}" /></map></option>
           <option name="pluginsRepos"><map><entry key="compiler" value="local" /></map></option>
         </component></project>
@@ -139,4 +139,15 @@ internal fun extractEditorAdapter(resource: java.io.InputStream): Path {
     Files.deleteIfExists(archive)
     throw error
   }
+}
+
+/** KEFS represents local and remote repositories using different explicit types. */
+internal fun kefsRepositorySetting(localPath: String?, repositoryUrl: String?): String {
+  require(localPath == null || repositoryUrl == null) { "Choose either a local KEFS repository or a repository URL." }
+  if (repositoryUrl != null) {
+    val uri = java.net.URI(repositoryUrl)
+    require(uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && ";" !in repositoryUrl) { "The KEFS repository URL must be an HTTP(S) URL." }
+    return "${uri.toString().trimEnd('/')};URL"
+  }
+  return "${Path.of(requireNotNull(localPath) { "Configure a KEFS repository directory or URL." }).toRealPath()};PATH"
 }
