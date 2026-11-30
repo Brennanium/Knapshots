@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
   alias(libs.plugins.kotlin.jvm) apply false
   id("org.jetbrains.dokka") version "2.2.0"
@@ -130,6 +132,19 @@ tasks.register<Exec>("verifyPublishedConsumer") {
   val compilerJar = project(":knapshots-test-compiler-plugin").layout.buildDirectory.file("libs/knapshots-test-compiler-plugin-${project.version}.jar")
   environment("KNAPSHOTS_REPOSITORY", consumerRepository.get().asFile.absolutePath)
   environment("KNAPSHOTS_FIXTURE_COMPILER", compilerJar.get().asFile.absolutePath)
+  val suppliedAdapter = providers.gradleProperty("knapshots.releaseAdapterArchive").orNull?.let(::file)
+  val publishedVersion = project.version.toString()
+  doFirst {
+    suppliedAdapter?.let { adapter ->
+      val runner = consumerRepository.get().file("io/github/brennanium/knapshots-ide-runner/$publishedVersion/knapshots-ide-runner-$publishedVersion.jar").asFile
+      ZipFile(runner).use { jar ->
+        val entry = requireNotNull(jar.getEntry("dev/knapshots/testing/ide/editor-adapter.zip")) { "Published runner does not contain the editor adapter." }
+        require(jar.getInputStream(entry).use { it.readBytes() }.contentEquals(adapter.readBytes())) {
+          "Published runner does not contain the supplied editor adapter."
+        }
+      }
+    }
+  }
   val wrapper = if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "./gradlew"
   workingDir = rootDir
   commandLine(wrapper, "-p", "ci/published-consumer", "test", "-PknapshotsVersion=${project.version}", "--refresh-dependencies", "--no-daemon")
@@ -143,4 +158,7 @@ tasks.register<Exec>("verifyReleaseConsumer") {
   val wrapper = if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "./gradlew"
   workingDir = rootDir
   commandLine(wrapper, "verifyPublishedConsumer", "-PVERSION_NAME=0.1.0", "--no-daemon")
+  providers.gradleProperty("knapshots.releaseAdapterArchive").orNull?.let {
+    args("-Pknapshots.releaseAdapterArchive=$it")
+  }
 }
