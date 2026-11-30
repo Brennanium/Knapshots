@@ -17,7 +17,6 @@ public class GradleEditorHostProvider : EditorHostProvider {
     }
     fun optional(name: String): String? = System.getProperty("knapshots.editor.$name")
     fun quote(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$") + "\""
-    fun xml(value: String) = value.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
     val adapterArchive = optional("adapterArchive")?.let { Path.of(it).toRealPath() } ?: bundledEditorAdapter()
     val runnerRoot = optional("runnerRoot")?.let { Path.of(it).toRealPath() }
     val wrapperRoot = optional("wrapperRoot")?.let { Path.of(it).toRealPath() }
@@ -46,16 +45,12 @@ public class GradleEditorHostProvider : EditorHostProvider {
       .replace("\\", "\\\\").replace(":", "\\:").replace(" ", "\\ ") + "\n"
     val kefs = optional("kefsVersion")
     if (kefs != null) {
-      val kefsRepo = kefsRepositorySetting(optional("kefsRepository"), optional("kefsRepositoryUrl"))
-      val coordinate = required("kefsCoordinate")
-      val enabled = optional("kefsEnabled")?.toBooleanStrict() ?: true
-      additional[".idea/kotlin-plugins.xml"] = """
-        <project version="4"><component name="KotlinPluginsSettings">
-          <option name="repositories"><map><entry key="local" value="${xml(kefsRepo)}" /></map></option>
-          <option name="plugins"><map><entry key="compiler" value="EXACT;$enabled;false;${xml(coordinate)}" /></map></option>
-          <option name="pluginsRepos"><map><entry key="compiler" value="local" /></map></option>
-        </component></project>
-      """.trimIndent()
+      kefsProjectSettings(
+        localPath = optional("kefsRepository"),
+        repositoryUrl = optional("kefsRepositoryUrl"),
+        coordinate = optional("kefsCoordinate"),
+        enabled = optional("kefsEnabled")?.toBooleanStrict() ?: true,
+      )?.let { additional[".idea/kotlin-plugins.xml"] = it }
     }
     val wrapper = listOf("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties")
     val template = EditorProjectTemplate(
@@ -150,4 +145,22 @@ internal fun kefsRepositorySetting(localPath: String?, repositoryUrl: String?): 
     return "${uri.toString().trimEnd('/')};URL"
   }
   return "${Path.of(requireNotNull(localPath) { "Configure a KEFS repository directory or URL." }).toRealPath()};PATH"
+}
+
+/** A DevKit multi-version plugin is discovered directly; repository-based plugins need a descriptor. */
+internal fun kefsProjectSettings(localPath: String?, repositoryUrl: String?, coordinate: String?, enabled: Boolean): String? {
+  if (localPath == null && repositoryUrl == null) {
+    require(enabled) { "Disabling a repository-free KEFS plugin is not supported by this host." }
+    return null
+  }
+  val repository = kefsRepositorySetting(localPath, repositoryUrl)
+  val plugin = requireNotNull(coordinate) { "Configure the KEFS plugin artifact coordinate for repository resolution." }
+  fun xml(value: String) = value.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+  return """
+    <project version="4"><component name="KotlinPluginsSettings">
+      <option name="repositories"><map><entry key="local" value="${xml(repository)}" /></map></option>
+      <option name="plugins"><map><entry key="compiler" value="EXACT;$enabled;false;${xml(plugin)}" /></map></option>
+      <option name="pluginsRepos"><map><entry key="compiler" value="local" /></map></option>
+    </component></project>
+  """.trimIndent()
 }
