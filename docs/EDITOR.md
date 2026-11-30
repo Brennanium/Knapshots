@@ -2,26 +2,29 @@
 
 A successful build is reassuring, but it does not tell you everything a developer sees while writing code. Does the editor resolve a generated member? Does it show an error at the right place? An editor test can check those observations from a small piece of source.
 
-## Resolve a reference
+## Record editor diagnostics
 
-Start with an ordinary Kotlin reference:
+Start with a small piece of Kotlin:
 
 ```kotlin
-import dev.knapshots.testing.editor.assertEditor
-import org.junit.jupiter.api.Test
+assertEditor("fun length(value: String) = value.length")
+```
 
-class EditorTests {
-  @Test fun `resolves a property`() {
-    assertEditor("fun length(value: String) = value.length") {
-      reference("value.length").resolves()
-    }
-  }
+Run the test to record what the editor reports. With no diagnostics, the recorded expectation is `diagnostics("")`. Review it and rerun the test; a new error or warning then shows up as a difference.
+
+The imported-project host creates a temporary project and opens the source in an isolated IDE. Enable editor assertions with `knapshots { editor { } }`, then select an IDE and configure the plugin under test. The [editor setup guide](COMPATIBILITY.md#editor-assertions-in-junit) explains what can be inferred and what must be supplied.
+
+## Resolve a reference
+
+A diagnostic snapshot captures what the editor reports. To ask whether a particular reference resolves, add an explicit check:
+
+```kotlin
+assertEditor("fun length(value: String) = value.length") {
+  reference("value.length").resolves()
 }
 ```
 
-The imported-project host creates a temporary project, opens the source in an isolated IDE, and asks the editor to inspect the reference. The test fails if it cannot resolve or if an unexpected error appears. You describe the source and expectation; the host manages the project and IDE session.
-
-Enable editor assertions with `knapshots { editor { } }`, then select an IDE and configure the plugin under test. The [editor setup guide](COMPATIBILITY.md#editor-assertions-in-junit) explains what can be inferred and what must be supplied. Knapshots' release-shaped runner has been tested with its adapter bundled; the first release is still being prepared.
+The test fails if the reference cannot resolve or an unexpected error appears.
 
 ## Check generated declarations
 
@@ -51,11 +54,11 @@ Readiness conditions are separate from assertions. Use them for references expec
 
 ## Check what the editor reports
 
-An input-only `assertEditor(source)` records the editor's diagnostics inline. Review the snapshot and rerun the test to compare it. For a focused check, assert a message and an unresolved reference:
+For a focused check, assert a message and an unresolved reference:
 
 ```kotlin
 assertEditor("fun read(value: String) = value.missing") {
-  diagnostics { error("Unresolved reference", line = 1) }
+  error("Unresolved reference", line = 1)
   reference("value.missing").isUnresolved()
 }
 ```

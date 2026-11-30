@@ -70,9 +70,9 @@ assertKsp(invalidSource) {
 }
 ```
 
-`succeeds()` asserts success. `diagnostics()` records only diagnostics, and `diagnostics { snapshot(...) }` compares or re-records them explicitly. These forms do not require an outcome assertion. A line without a file refers to the first source; use `file = "Other.kt"` for another source. A `column` can be checked when the host provides one. Embedded compiler snapshots underline a same-line diagnostic range when Kotlin supplies its exclusive end position, and otherwise show a caret at the start. The Gradle compiler host currently reports failed build output as one diagnostic rather than individual source positions.
+`succeeds()` asserts success. `diagnostics()` records only diagnostics, and `diagnostics("...")` compares or re-records them explicitly. Individual `error(...)` and `warning(...)` checks can appear directly in the assertion or be grouped inside `diagnostics { ... }`. These forms do not require an outcome assertion. A line without a file refers to the first source; use `file = "Other.kt"` for another source. A `column` can be checked when the host provides one. Embedded compiler snapshots underline a same-line diagnostic range when Kotlin supplies its exclusive end position, and otherwise show a caret at the start. The Gradle compiler host currently reports failed build output as one diagnostic rather than individual source positions.
 
-For inline compiler, KSP, and editor assertions, recording modes are `missing` (the default), `failed`, `all`, and `none`. Configure them through `knapshots { recording.set(...) }`, `-Pknapshots.recording=...`, or the assertion's `record` argument. Recording writes the test and fails it for review. In `none` mode, an input-only assertion with no saved snapshot fails instead of passing without an expectation. Compiler and KSP snapshots also accept a `SnapshotExpectation` for version-specific output. The parameter-based compiler and KSP snapshot APIs remain available.
+For inline compiler, KSP, and editor assertions, recording modes are `missing` (the default), `failed`, `all`, and `none`. Configure them through `knapshots { recording.set(...) }`, `-Pknapshots.recording=...`, or the assertion's `record` argument. Recording writes the test and fails it for review. In `none` mode, an input-only assertion with no saved snapshot fails instead of passing without an expectation. The versioned DSL selects different expectations for different Kotlin versions.
 
 A host can use `temporaryCompilerHost` to receive a fresh temporary working directory for each compilation; Knapshots removes it when the host finishes. A caller-supplied directory is a possible future override for inspecting output or preparing project files. Its ownership, existing-file behavior, and cleanup rules are not defined yet.
 
@@ -109,7 +109,7 @@ assertCompiler(source) {
 }
 ```
 
-On Kotlin 2.5, only the `2.5.*` placeholder is selected. Missing placeholders for other versions are ignored; with recording disabled, a missing selected placeholder fails. Recording preserves other versions and fails the test so the change can be reviewed. `ir` and explicitly requested `bytecode` support the same blocks. The existing `SnapshotExpectation` API remains available.
+On Kotlin 2.5, only the `2.5.*` placeholder is selected. Missing placeholders for other versions are ignored; with recording disabled, a missing selected placeholder fails. Recording preserves other versions and fails the test so the change can be reviewed. `ir` and explicitly requested `bytecode` support the same blocks.
 
 To change the outcome or several expectations together, use assertion-level version blocks:
 
@@ -157,7 +157,7 @@ The precedence from most to least specific is: an assertion's explicit `record` 
 
 With the JUnit integration and a project-configured host, a test can call `assertEditor(source)` without passing a host. Input-only assertions snapshot the IDE diagnostics; when using focused diagnostic checks, unexpected errors fail by default. Reference resolution and expected diagnostics can be asserted in the block. The Gradle integration can use the test task's runtime classpath and infer selected version information. It still needs enough project configuration to apply the target Gradle plugin, locate any required IDE plugin, and launch the compatible adapter.
 
-Editor diagnostic snapshots use the input-only, `diagnostics()`, and `diagnostics { snapshot(...) }` forms shown above. The IDE supplies the locations and message text.
+Editor diagnostic snapshots use the input-only, `diagnostics()`, and `diagnostics("...")` forms shown above. The IDE supplies the locations and message text.
 
 ### Expectations for IDE builds
 
@@ -197,7 +197,7 @@ val getter = person.method("getName", "()Ljava/lang/String;")
 assertSnapshot(bytes, expected = expectedBytecode, using = jvmBytecodeSnapshotting)
 ```
 
-For version-aware compiler assertions, wrap a host with `withJvmBytecodeSnapshot("example.Person")`, then request `bytecode(expected)` in the `assertCompiler` block alongside `fir(...)` and `ir(...)`. For inline recording, pass the wrapped host to `assertCompiler` and provide `bytecode = snapshot()`; recording follows the same modes and version selection as FIR and IR. The bytecode host must identify the class to capture:
+For version-aware compiler assertions, wrap a host with `withJvmBytecodeSnapshot("example.Person")`, then request `bytecode(expected)` in the `assertCompiler` block alongside `fir(...)` and `ir(...)`. For inline recording, pass the wrapped host to `assertCompiler` and call `bytecode()` in the assertion block; recording follows the same modes and version selection as FIR and IR. The bytecode host must identify the class to capture:
 
 ```kotlin
 val compiler = EmbeddedCompilerHost().withJvmBytecodeSnapshot("example.Person")
@@ -205,9 +205,10 @@ assertCompiler(
   source = "package example\nclass Person(val name: String)",
   compilerVersion = kotlinVersion,
   compiler = compiler,
-  bytecode = snapshot(),
   record = SnapshotRecording.ALL,
-)
+) {
+  bytecode()
+}
 ```
 
 If a project supplies a `CompilerHostProvider`, it can wrap that host once for its tests. A host that does not provide bytecode captures cannot satisfy the bytecode expectation. Bytecode is compiler-version-specific, so choose expectations appropriate for the compiler under test.

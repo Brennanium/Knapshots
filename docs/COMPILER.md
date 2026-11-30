@@ -2,52 +2,60 @@
 
 A compiler plugin can change whether a program compiles, what diagnostics it produces, and what code runs. A small piece of source is often enough to test those behaviors.
 
-Suppose `@AddMember` adds a function to a class. This test asks the compiler to type-check a call to that generated function:
+Suppose `@AddMember` adds a function to a class. Start with a small program that uses it:
 
 ```kotlin
-import dev.knapshots.testing.compiler.assertCompiler
-import org.junit.jupiter.api.Test
+assertCompiler("""
+  @AddMember class Example
+  fun use() = Example().addedMember()
+""")
+```
 
-class PluginTests {
-  @Test fun `generated member is available`() {
-    assertCompiler("""
-      @AddMember class Example
-      fun use() = Example().addedMember()
-    """) {
-      succeeds()
-    }
-  }
+Run the test. Knapshots compiles the input, records diagnostics and any default FIR or IR captures provided by the host, and fails so you can review what it wrote. Run it again to compare the recorded output. If the plugin changes, the test shows the difference.
+
+For example, a host without default phase captures records a clean diagnostic result like this:
+
+```kotlin
+assertCompiler("""
+  @AddMember class Example
+  fun use() = Example().addedMember()
+""") {
+  diagnostics("")
 }
 ```
 
-If the member is absent or has the wrong type, compilation fails and the test tells you why. The test exercises the compiler plugin rather than comparing a handwritten imitation of its behavior.
+A host that supplies FIR or IR adds those snapshots too. FIR and IR capture depends on the plugin or host providing those outputs; Knapshots does not invent a compiler expansion. Bytecode capture is opt-in.
 
-## Check what the compiler reports
+## Check a specific outcome or diagnostic
 
-When the plugin rejects a declaration, check the diagnostic too:
+When a test needs a narrower contract, use an explicit expectation:
 
 ```kotlin
 assertCompiler("""
   @Reject class Disallowed
 """) {
-  fails()
-  diagnostics { error("This declaration is not supported", line = 1) }
+  error("This declaration is not supported", line = 1)
 }
 ```
 
-A diagnostic expectation checks the message and location; unexpected errors fail the test. If you want to review the complete diagnostics rather than match one message, use `diagnostics()` and run the test. Knapshots records the source and diagnostics inline for the next run.
+A diagnostic expectation checks the message and location; unexpected errors fail the test. Use `fails()` when compilation failure itself is the behavior to check. Use `diagnostics()` to record the complete diagnostic output, or group several individual expectations in `diagnostics { ... }`. See [output and diagnostics](PLUGIN-TESTING.md#output-and-diagnostics) for recording modes and focused assertions.
 
-## Record compiler output
+## Compile multiple source files
 
-An input-only assertion records diagnostics and the FIR or IR captures made available by the configured host:
+Pass additional source files when the behavior spans files. Each file is compiled in the same test:
 
 ```kotlin
-assertCompiler("""
-  @AddMember class Example
-""")
+assertCompiler(
+  source = "val greeting = Person().addedMember()",
+  additionalSources = listOf(CompilerSource("Person.kt", """
+    @AddMember class Person
+  """)),
+) {
+  succeeds()
+}
 ```
 
-Run the test, review the recorded expectations, and run it again. Later changes are compared with those expectations. FIR and IR capture depends on the plugin or host providing those outputs; Knapshots does not invent a compiler expansion. Bytecode capture is opt-in. See [output and diagnostics](PLUGIN-TESTING.md#output-and-diagnostics) for recording modes and focused assertions.
+Import `CompilerSource` from `dev.knapshots.testing.compiler`. Specify `fileName` when the primary input needs a particular filename.
 
 ## Configure the plugin under test
 

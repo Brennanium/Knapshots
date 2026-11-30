@@ -17,17 +17,21 @@ class GreetingProcessorTest {
 }
 ```
 
-Run the test. Knapshots runs the processor in a temporary Kotlin project, records the generated source and diagnostics in the test, and fails so you can review the result. For example, the recorded assertion includes expectations like these:
+Run the test. Knapshots runs the processor in a temporary Kotlin project, records the generated source and diagnostics in the test, and fails so you can review the result. For example, the recorded assertion might look like this:
 
 ```kotlin
-generated("""
-  // FILE: kotlin/ExampleGreeting.kt
+assertKsp("""
+  @AddGreeting class Example
+""") {
+  generated("""
+    // FILE: kotlin/ExampleGreeting.kt
 
-  object ExampleGreeting {
-    fun greet(): String = "Hello, Example!"
-  }
-  """)
-diagnostics { snapshot("") }
+    object ExampleGreeting {
+      fun greet(): String = "Hello, Example!"
+    }
+    """)
+  diagnostics("")
+}
 ```
 
 Here the empty diagnostic snapshot means the processor reported no diagnostics. The recorded expectation includes each generated file's path as well as its contents. Run the test again to compare them. A changed declaration, a renamed file, or an unexpected extra file now produces a failure with a diff. The output above is from an example processor; your snapshot contains whatever your own processor generates.
@@ -40,14 +44,15 @@ Generated source is only half of the contract. If an annotation is used on the w
 assertKsp("""
   @AddGreeting fun unsupported() = Unit
 """) {
-  fails()
-  diagnostics { error("@AddGreeting requires a class", line = 1) }
+  error("@AddGreeting requires a class", line = 1)
 }
 ```
 
-`fails()` checks the compilation outcome. The diagnostic expectation checks the message and line; an unexpected error fails the assertion. A line without a file refers to the first source. Use `file = "Other.kt"` for a diagnostic in an additional source file.
+The diagnostic expectation checks the message and line; an unexpected error fails the assertion. Use `fails()` when the compilation outcome itself is what you want to check. A line without a file refers to the first source. Use `file = "Other.kt"` for a diagnostic in an additional source file.
 
-When the complete diagnostic is the important result, write `diagnostics()` and run the test. Knapshots records the source and diagnostics inline. Use `diagnostics { snapshot() }` to start with the block explicitly. The [recording guide](PLUGIN-TESTING.md#output-and-diagnostics) explains how to re-record an expectation.
+When the complete diagnostic is the important result, write `diagnostics()` and run the test. Knapshots records the source and diagnostics inline. The [recording guide](PLUGIN-TESTING.md#output-and-diagnostics) explains how to re-record an expectation.
+
+If a processor or build reports information that is not available as a structured diagnostic, `outputContains("text")` checks the process output. Prefer `error(...)` or `warning(...)` when the message is available as a diagnostic.
 
 ## Run generated code
 
