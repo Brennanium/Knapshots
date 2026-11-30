@@ -33,6 +33,17 @@ knapshotsCompatibility {
 }
 ```
 
+To run several variations of the same test task, define named scenarios:
+
+```kotlin
+knapshotsCompatibility {
+  editorScenarios.put("enabled", listOf("-Pexample.mode=enabled"))
+  editorScenarios.put("disabled", listOf("-Pexample.mode=disabled"))
+}
+```
+
+Each scenario runs the test task with its arguments and appears separately in the JSON report. The resolved IDE, KEFS archive, release metadata, and IDE Kotlin compiler version are passed to each invocation. A failure stops the run and is recorded in the report. Scenario-specific artifact preparation and confirming that tests actually ran remain the project's responsibility; a successful process exit alone does not prove an editor test ran.
+
 The compiler driver receives `--kotlin-version <resolved version>` and, when selected, `--platform <comma-separated platforms>`. It can report individual checks by printing `KNAPSHOTS_CHECK <name> passed`, `failed`, or `not-run`; Knapshots writes their results to `build/reports/knapshots/compiler-compatibility.json`. A custom editor driver receives `--ide-path <validated installation>`. Without one, the task invokes the project’s Gradle wrapper and passes the IDE and release metadata to its test process. With KEFS enabled, the editor driver also receives `--ide-kotlin-version` and the selected `--kefs-version`. A nonzero exit code fails the task. The IDE task resolves the official feed, caches the SHA-256-verified archive, and provisions a temporary installation. `idePath` and `releaseFeed` are optional overrides; the supplied IDE must match the selected build.
 
 The task writes `build/reports/knapshots/editor-compatibility.json` with the resolved release, result, and any selected KEFS/compiler versions. Its opt-in KEFS discovery selects a compatible Marketplace release and reads its mapping for Android Studio's special compiler versions; the default launcher passes the KEFS archive and version to the tests; a custom driver is responsible for forwarding its configuration.

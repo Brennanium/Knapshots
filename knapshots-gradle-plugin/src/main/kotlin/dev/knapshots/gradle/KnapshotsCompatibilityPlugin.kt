@@ -39,6 +39,8 @@ public abstract class CompatibilityExtension {
   public abstract val editorDriver: RegularFileProperty
   /** Gradle test task invoked when no custom editor driver is configured. */
   public abstract val editorTestTask: Property<String>
+  /** Named sets of arguments for the default editor test task; an empty map runs it once. */
+  public abstract val editorScenarios: MapProperty<String, List<String>>
   public abstract val idePath: DirectoryProperty
   public abstract val releaseFeed: RegularFileProperty
   public abstract val ideCache: DirectoryProperty
@@ -155,6 +157,7 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
     ))
     extension.useKefs.convention(editorProject.idePlugin.kefs.enabled.orElse(false))
     extension.editorTestTask.convention(if (project.path == ":") ":test" else "${project.path}:test")
+    extension.editorScenarios.convention(emptyMap())
     extension.useXvfb.convention(false)
     extension.driverEnvironment.convention(emptyMap())
     project.tasks.register("compilerCompatibility", CompilerCompatibilityTask::class.java) { task ->
@@ -169,6 +172,7 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       task.description = "Run editor compatibility checks for an Android Studio release."
       task.driver.set(extension.editorDriver)
       task.testTask.set(extension.editorTestTask)
+      task.scenarios.set(extension.editorScenarios)
       task.wrapperRoot.set(project.rootProject.layout.projectDirectory)
       task.driverEnvironment.set(extension.driverEnvironment)
       task.idePath.set(extension.idePath)

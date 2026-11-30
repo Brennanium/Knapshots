@@ -36,6 +36,7 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
   @get:Input @get:Optional public abstract val ideVersion: Property<String>
   @get:InputFile @get:Optional @get:PathSensitive(PathSensitivity.ABSOLUTE) public abstract val driver: RegularFileProperty
   @get:Input public abstract val testTask: Property<String>
+  @get:Input public abstract val scenarios: MapProperty<String, List<String>>
   @get:Internal public abstract val wrapperRoot: DirectoryProperty
   @get:InputDirectory @get:Optional @get:PathSensitive(PathSensitivity.ABSOLUTE) public abstract val idePath: DirectoryProperty
   @get:InputFile @get:Optional @get:PathSensitive(PathSensitivity.NONE) public abstract val releaseFeed: RegularFileProperty
@@ -93,6 +94,7 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
         throw GradleException("Installed IDE does not match Android Studio build ${release.build}: $ide")
       }
       var archive: Path? = null
+      var ideCompiler: String? = null
       try {
         val args = if (customDriver != null) mutableListOf(executable.absolutePath, "--ide-path", ide.toAbsolutePath().toString())
           else mutableListOf(executable.absolutePath, testTask.get(), "--no-daemon", "--no-configuration-cache")
@@ -112,6 +114,7 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
           val compiler = IdeKotlinVersion.discover(ide, release.build, archive)
           report["kefsVersion"] = selected.version
           report["ideKotlinVersion"] = compiler
+          ideCompiler = compiler
           logger.lifecycle("Resolved KEFS ${selected.version}; IDE Kotlin compiler $compiler")
           if (customDriver != null) args.addAll(listOf("--ide-kotlin-version", compiler, "--kefs-version", selected.version))
           else args.add("-Pknapshots.kefsVersion=${selected.version}")
@@ -120,17 +123,26 @@ public abstract class EditorCompatibilityTask : DefaultTask() {
           require(platform == IdePlatform.LINUX_X64) { "Xvfb is only supported on Linux." }
           args.addAll(0, listOf("xvfb-run", "-a"))
         }
-        val processBuilder = ProcessBuilder(args).directory(executable.parentFile).redirectErrorStream(true)
-        processBuilder.environment().putAll(driverEnvironment.get())
-        processBuilder.environment()["KNAPSHOTS_IDE_PATH"] = ide.toAbsolutePath().toString()
-        processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_BUILD"] = "AI-${release.build}"
-        processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_VERSION"] = release.version
-        processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_NAME"] = release.name
-        archive?.let { processBuilder.environment()["KNAPSHOTS_KEFS_ARCHIVE"] = it.toAbsolutePath().toString() }
-        val process = processBuilder.start()
-        process.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle(it) } }
-        val exitCode = process.waitFor()
-        if (exitCode != 0) throw GradleException("Editor compatibility driver failed for ${release.version} (exit $exitCode).")
+        val selectedScenarios = if (customDriver != null || scenarios.get().isEmpty()) mapOf("default" to emptyList()) else scenarios.get()
+        val scenarioResults = linkedMapOf<String, String>()
+        report["scenarios"] = scenarioResults
+        for ((name, extraArguments) in selectedScenarios) {
+          require(name.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*")) && name != "." && name != "..") { "Invalid editor scenario name: $name" }
+          val processBuilder = ProcessBuilder(args + extraArguments).directory(executable.parentFile).redirectErrorStream(true)
+          processBuilder.environment().putAll(driverEnvironment.get())
+          processBuilder.environment()["KNAPSHOTS_EDITOR_SCENARIO"] = name
+          processBuilder.environment()["KNAPSHOTS_IDE_PATH"] = ide.toAbsolutePath().toString()
+          processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_BUILD"] = "AI-${release.build}"
+          processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_VERSION"] = release.version
+          processBuilder.environment()["KNAPSHOTS_IDE_RELEASE_NAME"] = release.name
+          ideCompiler?.let { processBuilder.environment()["KNAPSHOTS_IDE_KOTLIN_VERSION"] = it }
+          archive?.let { processBuilder.environment()["KNAPSHOTS_KEFS_ARCHIVE"] = it.toAbsolutePath().toString() }
+          val process = processBuilder.start()
+          process.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle(it) } }
+          val exitCode = process.waitFor()
+          scenarioResults[name] = if (exitCode == 0) "passed" else "failed"
+          if (exitCode != 0) throw GradleException("Editor compatibility scenario '$name' failed for ${release.version} (exit $exitCode).")
+        }
       } finally { archive?.let(Files::deleteIfExists) }
     }
     if (local != null) run(local) else AndroidStudioProvisioner(ideCache.get().asFile.toPath()).useIde(release, platform, ::run)

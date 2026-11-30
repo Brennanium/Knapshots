@@ -249,6 +249,23 @@ class EditorCompatibilityPluginTest {
     GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
       .withArguments("editorCompatibility", "--ide-path", ide.toString()).build()
     assertEquals(":test|${ide.toAbsolutePath()}|AI-262.123", Files.readString(dir.resolve("wrapper-invocation.txt")))
+    Files.writeString(wrapper, "#!/bin/sh\nprintf '%s|%s\\n' \"\$KNAPSHOTS_EDITOR_SCENARIO\" \"\$*\" >> scenarios.txt\n")
+    Files.writeString(config, Files.readString(config) + "\nknapshotsCompatibility { editorScenarios.put(\"enabled\", listOf(\"-Pmode=enabled\")); editorScenarios.put(\"disabled\", listOf(\"-Pmode=disabled\")) }\n")
+    GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", ide.toString()).build()
+    val scenarios = Files.readString(dir.resolve("scenarios.txt"))
+    assertContains(scenarios, "enabled|:test --no-daemon --no-configuration-cache -Pmode=enabled")
+    assertContains(scenarios, "disabled|:test --no-daemon --no-configuration-cache -Pmode=disabled")
+    val scenarioReport = Files.readString(dir.resolve("build/reports/knapshots/editor-compatibility.json"))
+    assertContains(scenarioReport, "\"enabled\": \"passed\"")
+    assertContains(scenarioReport, "\"disabled\": \"passed\"")
+    Files.writeString(wrapper, "#!/bin/sh\n[ \"\$KNAPSHOTS_EDITOR_SCENARIO\" != disabled ]\n")
+    val failed = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+      .withArguments("editorCompatibility", "--ide-path", ide.toString()).buildAndFail()
+    assertContains(failed.output, "scenario 'disabled' failed")
+    val failedReport = Files.readString(dir.resolve("build/reports/knapshots/editor-compatibility.json"))
+    assertContains(failedReport, "\"enabled\": \"passed\"")
+    assertContains(failedReport, "\"disabled\": \"failed\"")
   }
 
   @Test fun `writes failure report when the default launcher is missing`(@TempDir dir: Path) {
