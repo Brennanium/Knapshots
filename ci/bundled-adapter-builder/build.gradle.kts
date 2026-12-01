@@ -7,6 +7,9 @@ version = providers.gradleProperty("knapshotsVersion").getOrElse("0.1.0-ci")
 val checkout = rootProject.projectDir.resolve("../..").canonicalFile
 repositories { mavenCentral(); intellijPlatform { defaultRepositories() } }
 dependencies {
+  testImplementation(kotlin("test"))
+  testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
+  testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.13.4")
   implementation(files(listOf("knapshots-ide-runner", "knapshots-editor", "knapshots-snapshots").map {
     checkout.resolve("$it/build/libs/$it-$version.jar")
   }))
@@ -19,6 +22,8 @@ sourceSets.main {
   kotlin.srcDir(checkout.resolve("knapshots-intellij/src/main/kotlin"))
   resources.srcDir(checkout.resolve("knapshots-intellij/src/main/resources"))
 }
+sourceSets.test { kotlin.srcDir(checkout.resolve("knapshots-intellij/src/test/kotlin")) }
+tasks.test { useJUnitPlatform() }
 kotlin { jvmToolchain(25) }
 configurations.runtimeClasspath { exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib") }
 intellijPlatform { buildSearchableOptions = false; instrumentCode = false }

@@ -3,6 +3,7 @@ package dev.knapshots.testing.intellij
 import com.intellij.codeInsight.daemon.impl.DaemonCodeAnalyzerEx
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ApplicationInfo
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -90,6 +91,8 @@ public class EditorInspectionActivity : ProjectActivity {
     var lastPending = "waiting for project import and indexing"
     var lastHighlightRestart = 0L
     var experimentalLastPsiRefresh = 0L
+    var refreshedQuailPsi = false
+    val ideBuild = ApplicationInfo.getInstance().build
     while (System.currentTimeMillis() < deadline && !project.isDisposed) {
       delay(POLL_INTERVAL_MILLIS)
       if (DumbService.isDumb(project)) {
@@ -102,21 +105,25 @@ public class EditorInspectionActivity : ProjectActivity {
         lastPending = "waiting for editor highlighting"
         continue
       }
-      // Diagnostic-only experiment: keep normal adapter behavior unchanged while testing
-      // whether Quail needs a PSI refresh after an IDE compiler plugin is loaded.
-      if ((lastPending.startsWith("waiting for readiness reference") || lastPending.startsWith("waiting for expected reference")) &&
-        System.currentTimeMillis() - experimentalLastPsiRefresh >= 20_000 &&
-        System.getenv("KNAPSHOTS_EXPERIMENTAL_REFRESH_PSI") == "true") {
+      // Quail can retain stale PSI after the compiler plugin becomes available during import.
+      // Retry once for that IDE, and only while waiting for a positive reference assertion.
+      val waitingForReference = lastPending.startsWith("waiting for readiness reference") ||
+        lastPending.startsWith("waiting for expected reference")
+      val automaticRefresh = shouldRefreshQuailPsi(ideBuild.productCode, ideBuild.baselineVersion, waitingForReference, refreshedQuailPsi)
+      val experimentalRefresh = waitingForReference && System.getenv("KNAPSHOTS_EXPERIMENTAL_REFRESH_PSI") == "true" &&
+        System.currentTimeMillis() - experimentalLastPsiRefresh >= 20_000
+      if (automaticRefresh || experimentalRefresh) {
+        refreshedQuailPsi = true
         experimentalLastPsiRefresh = System.currentTimeMillis()
         ApplicationManager.getApplication().invokeLater {
           if (!project.isDisposed) {
-            logger.info("Experimental PSI cache invalidation")
+            logger.info(if (automaticRefresh) "Refreshing PSI caches for Android Studio 261" else "Experimental PSI cache invalidation")
             PsiManager.getInstance(project).dropPsiCaches()
             restartHighlighting(project, sourcePaths)
           }
         }
         lastHighlightRestart = System.currentTimeMillis()
-        lastPending = "waiting for editor highlighting after experimental PSI refresh"
+        lastPending = "waiting for editor highlighting after PSI refresh"
         continue
       }
       when (val attempt = inspectWhenReady(project, sourcePaths, request)) {
@@ -282,3 +289,7 @@ public class EditorInspectionActivity : ProjectActivity {
     const val READY_TIMEOUT_MILLIS: Long = 10 * 60 * 1_000
   }
 }
+
+/** A single PSI refresh is needed only for Quail while a positive reference remains unresolved. */
+internal fun shouldRefreshQuailPsi(productCode: String?, baseline: Int, waitingForReference: Boolean, refreshed: Boolean): Boolean =
+  productCode == "AI" && baseline == 261 && waitingForReference && !refreshed
