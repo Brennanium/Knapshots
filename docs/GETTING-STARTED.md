@@ -36,6 +36,8 @@ dependencies {
 tasks.test { useJUnitPlatform() }
 ```
 
+In a Kotlin Multiplatform project, apply the same plugin and configure a JVM target. Knapshots adds its JVM testing dependencies to that target’s test configuration; common and Native tests are not changed.
+
 By default the plugin adds snapshots, compiler assertions, and KSP assertions to the test classpath. To choose only some of these, call the desired functions. The first explicit selection replaces the default set:
 
 ```kotlin

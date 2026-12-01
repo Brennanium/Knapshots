@@ -62,4 +62,50 @@ class KnapshotsPluginTest {
     run("recording.set(SnapshotRecording.NONE)", "-Pknapshots.recording=all", "none")
   }
 
+  @Test fun `KMP JVM tests receive selected dependencies without changing common or native tests`(@TempDir dir: Path) {
+    Files.writeString(dir.resolve("settings.gradle.kts"), "pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }; rootProject.name = \"consumer\"")
+    val service = dir.resolve("src/jvmMain/resources/META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider")
+    Files.createDirectories(service.parent)
+    Files.writeString(service, "example.ProcessorProvider\n")
+    Files.writeString(dir.resolve("build.gradle.kts"), """
+      plugins { kotlin("multiplatform") version "2.4.21"; id("io.github.brennanium.knapshots") }
+      kotlin { jvm(); linuxX64() }
+      knapshots { compiler(); ksp() }
+      tasks.register("inspect") {
+        doLast {
+          fun names(config: String) = configurations.getByName(config).dependencies
+            .filter { it.group == "io.github.brennanium" }.map { it.name }.toSet()
+          check(names("jvmTestImplementation") == setOf("knapshots-junit", "knapshots-compiler", "knapshots-ksp"))
+          check(names("commonTestImplementation").isEmpty())
+          check(names("linuxX64TestImplementation").isEmpty())
+          val paths = project.extensions.getByType<dev.knapshots.gradle.KnapshotsExtension>().ksp.processorClasspath
+          check(paths.buildDependencies.getDependencies(null).any { it.name == "jvmJar" })
+        }
+      }
+    """.trimIndent())
+    GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath().withArguments("inspect", "--stacktrace").build()
+  }
+
+  @Test fun `KMP named JVM target selects its processor and ambiguous targets require an explicit selection`(@TempDir dir: Path) {
+    Files.writeString(dir.resolve("settings.gradle.kts"), "pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }; rootProject.name = \"consumer\"")
+    val service = dir.resolve("src/desktopMain/resources/META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider")
+    Files.createDirectories(service.parent)
+    Files.writeString(service, "example.ProcessorProvider\n")
+    fun check(targets: String, expected: String) {
+      Files.writeString(dir.resolve("build.gradle.kts"), """
+        plugins { kotlin("multiplatform") version "2.4.21"; id("io.github.brennanium.knapshots") }
+        kotlin { $targets }
+        knapshots { ksp() }
+        tasks.register("inspect") { doLast {
+          val paths = project.extensions.getByType<dev.knapshots.gradle.KnapshotsExtension>().ksp.processorClasspath
+          val names = paths.buildDependencies.getDependencies(null).map { it.name }.toSet()
+          check($expected) { names.toString() }
+        } }
+      """.trimIndent())
+      GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath().withArguments("inspect", "--stacktrace").build()
+    }
+    check("jvm(\"desktop\")", "\"desktopJar\" in names")
+    check("jvm(); jvm(\"desktop\")", "names.isEmpty()")
+  }
+
 }

@@ -95,7 +95,7 @@ The temporary project compiles the generated source with the input and runs the 
 
 ## Supply the processor
 
-The [getting-started setup](GETTING-STARTED.md) includes KSP assertions by default. When the project registers a `SymbolProcessorProvider` through the standard service file, the Gradle plugin can discover its JAR and runtime dependencies. Each snippet is a separate Kotlin file: its dependencies come from the test runtime classpath, and it needs its own imports when referenced types are in another package.
+The [getting-started setup](GETTING-STARTED.md) includes KSP assertions by default. When the project registers a `SymbolProcessorProvider` through the standard service file, the Gradle plugin can discover its JAR and runtime dependencies, including a single JVM target in a Kotlin Multiplatform project. If there are multiple JVM targets, select the processor classpath explicitly so the target is unambiguous. Each snippet is a separate Kotlin file: its dependencies come from the test runtime classpath, and it needs its own imports when referenced types are in another package.
 
 If the processor is in another project, provide its artifact and runtime dependencies:
 

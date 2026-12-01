@@ -109,12 +109,21 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       }
       // A standard service descriptor is unambiguous evidence that this project builds a KSP
       // processor. Prefer an explicit selection if the user already configured one.
-      val processorService = project.layout.projectDirectory.file(
-        "src/main/resources/META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider",
-      ).asFile
-      if (processorService.isFile && editorProject.ksp.processorClasspath.from.isEmpty() && project.tasks.findByName("jar") is Jar) {
-        editorProject.ksp.processorClasspath.from(project.tasks.named("jar"))
-        project.configurations.findByName("runtimeClasspath")?.let { editorProject.ksp.processorClasspath.from(it) }
+      if (editorProject.ksp.processorClasspath.from.isEmpty()) {
+        val candidates = project.tasks.withType(Test::class.java).mapNotNull { task ->
+          val prefix = if (task.name == "test") "" else task.name.removeSuffix("Test").takeIf { it != task.name } ?: return@mapNotNull null
+          val jarName = if (prefix.isEmpty()) "jar" else "${prefix}Jar"
+          val runtimeName = if (prefix.isEmpty()) "runtimeClasspath" else "${prefix}RuntimeClasspath"
+          Triple(jarName, runtimeName, prefix).takeIf { project.tasks.findByName(jarName) is Jar }
+        }.distinct()
+        candidates.singleOrNull()?.let { (jarName, runtimeName, prefix) ->
+          val service = "META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider"
+          val resourceDirs = listOf("src/main/resources", "src/${prefix}Main/resources")
+          if (resourceDirs.any { dir -> project.layout.projectDirectory.file("$dir/$service").asFile.isFile }) {
+            editorProject.ksp.processorClasspath.from(project.tasks.named(jarName))
+            project.configurations.findByName(runtimeName)?.let { editorProject.ksp.processorClasspath.from(it) }
+          }
+        }
       }
       val editorDeclared = editorProject.editor.enabled.get() || project.configurations.filter { it.name.endsWith("RuntimeClasspath") }.any { configuration ->
         configuration.allDependencies.any { dependency ->
