@@ -41,11 +41,17 @@ public class EmbeddedCompilerHost(
         path
       }
       val diagnostics = mutableListOf<CompilerDiagnostic>()
+      var compilerException: String? = null
       val collector = object : MessageCollector {
         var errors = false
-        override fun clear() { diagnostics.clear(); errors = false }
+        override fun clear() { diagnostics.clear(); compilerException = null; errors = false }
         override fun hasErrors(): Boolean = errors
         override fun report(severity: CompilerMessageSeverity, message: String, location: CompilerMessageSourceLocation?) {
+          if (severity == CompilerMessageSeverity.EXCEPTION) {
+            errors = true
+            compilerException = message
+            return
+          }
           val mapped = when {
             severity.isError -> CompilerDiagnosticSeverity.ERROR
             severity.isWarning -> CompilerDiagnosticSeverity.WARNING
@@ -74,6 +80,14 @@ public class EmbeddedCompilerHost(
       val parsed = compiler.createArguments()
       compiler.parseArguments(arguments.toTypedArray(), parsed)
       val exit = compiler.exec(collector, Services.EMPTY, parsed)
+      compilerException?.let { details ->
+        val hint = if (details.contains("UnsupportedClassVersionError")) {
+          "A compiler plugin or dependency requires a newer Java runtime. Run the test with a compatible JDK."
+        } else {
+          "The Kotlin compiler or a compiler plugin failed unexpectedly. Check the original compiler output for details."
+        }
+        throw IllegalStateException(hint, IllegalStateException(details))
+      }
       val captures = captureFiles.mapNotNull { (kind, path) ->
         if (Files.isRegularFile(path)) kind to Files.readString(path) else null
       }.toMap()
