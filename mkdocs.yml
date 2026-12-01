@@ -1,6 +1,10 @@
 site_name: Knapshots
 site_description: Snapshot, compiler plugin, and editor testing for Kotlin.
 site_dir: build/docs/site
+exclude_docs: |
+  /API-DSL-CLEANUP-PLAN.md
+  /METRO-PROBE-ROADMAP.md
+  /USER-EXPERIENCE-AUDIT.md
 repo_name: Brennanium/Knapshots
 repo_url: https://github.com/Brennanium/Knapshots
 edit_uri: edit/main/docs/

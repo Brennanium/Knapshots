@@ -74,7 +74,28 @@ An editor host can set `reportDirectory` to retain each inspection's request and
 
 For the roles of Gradle, compiler, and IDE plugins, see [Testing compiler plugins](PLUGIN-TESTING.md).
 
-Enable editor assertions in Gradle. This automatically adds the JUnit integration and IDE runner to the test classpath:
+For a compiler plugin packaged as a DevKit multi-version JAR, enable editor assertions and KEFS in Gradle:
+
+```kotlin
+knapshots {
+  editor {
+    gradlePlugin { id.set("example.gradle-plugin") }
+    idePlugin { kefs { } }
+  }
+}
+
+knapshotsCompatibility { useKefs.set(true) }
+```
+
+Run the compatibility task with the Android Studio version to test:
+
+```bash
+./gradlew editorCompatibility --ide-version 2026.2.2.8
+```
+
+The task provisions the IDE and a compatible KEFS version, then runs the configured test task. The test project must be able to resolve the Gradle plugin and its dependencies; use a repository or the project's publication preparation tasks as needed. You can reuse an installed IDE with `--ide-path` as shown above.
+
+For direct JUnit runs, supply the IDE and compatible KEFS archive explicitly. Plugins distributed with a separate IDE artifact can also configure its coordinate and repository:
 
 ```kotlin
 knapshots {
@@ -89,7 +110,6 @@ knapshots {
       }
     }
   }
-  // For a directly selected local IDE:
   idePath.set(file("/path/to/Android Studio.app"))
 }
 ```

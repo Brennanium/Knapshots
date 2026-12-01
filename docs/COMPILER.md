@@ -130,7 +130,7 @@ knapshots {
 }
 ```
 
-Knapshots constrains the test runtime's `kotlin-compiler-embeddable` dependency to that version. If dependency resolution or a custom host loads a different compiler, the default assertion reports the mismatch rather than silently testing the wrong version. The version in an assertion failure and in version-specific expectations is the compiler that actually ran. When no Kotlin Gradle plugin is present, the embedded compiler supplied by Knapshots is used unless a version is set explicitly. Selecting a compiler version does not guarantee that the plugin under test supports it.
+Knapshots constrains the test runtime's `kotlin-compiler-embeddable` dependency to that version. If dependency resolution loads a different embedded compiler, the default assertion reports the mismatch rather than silently testing the wrong version. For a custom host that uses a different compiler, use the explicit host and compiler-version overload. The version in an assertion failure and in version-specific expectations is the compiler that actually ran. When no Kotlin Gradle plugin is present, the embedded compiler supplied by Knapshots is used unless a version is set explicitly. Selecting a compiler version does not guarantee that the plugin under test supports it.
 
 A successful compiler test doesn't establish what an IDE displays. To test resolution and diagnostics in an editor, continue with [testing editor behavior](EDITOR.md).
 
