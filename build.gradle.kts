@@ -147,7 +147,7 @@ tasks.register<Exec>("verifyPublishedConsumer") {
   }
   val wrapper = if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "./gradlew"
   workingDir = rootDir
-  commandLine(wrapper, "-p", "ci/published-consumer", "test", "-PknapshotsVersion=${project.version}", "--refresh-dependencies", "--no-daemon")
+  commandLine(wrapper, "-p", "ci/published-consumer", "test", ":multiplatform:jvmTest", "-PknapshotsVersion=${project.version}", "--refresh-dependencies", "--no-daemon")
 }
 
 

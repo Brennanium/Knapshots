@@ -43,10 +43,11 @@ if (requiresBundledAdapter && !releaseAdapter.isPresent) {
   }
 }
 if (releaseAdapter.isPresent) {
+  val adapterArchive = file(releaseAdapter.get())
   val bundledJar = tasks.register<Jar>("bundledEditorRunnerJar") {
     dependsOn(tasks.named("jar"))
     doFirst {
-      val archive = file(releaseAdapter.get())
+      val archive = adapterArchive
       require(archive.isFile) { "Editor adapter archive does not exist: $archive" }
       ZipFile(archive).use { zip ->
         val hasAdapter = zip.entries().asSequence()
@@ -69,7 +70,7 @@ if (releaseAdapter.isPresent) {
     }
     archiveClassifier.set("bundled-adapter")
     from(zipTree(tasks.named<Jar>("jar").flatMap { it.archiveFile }))
-    from(file(releaseAdapter.get())) {
+    from(adapterArchive) {
       into("dev/knapshots/testing/ide")
       rename { "editor-adapter.zip" }
     }
