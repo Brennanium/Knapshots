@@ -5,7 +5,8 @@ plugins {
 
 knapshots { compiler() }
 dependencies {
-  knapshotsCompilerPlugin(project(":compiler"))
   testImplementation(kotlin("test"))
 }
 tasks.test { useJUnitPlatform() }
+
+knapshots { compilerPlugin { implementation(project(":compiler")) } }

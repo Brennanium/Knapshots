@@ -67,13 +67,16 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
         dependencies.add(project.dependencies.create("io.github.brennanium:knapshots-compiler:${versionProperties.getProperty("version")}"))
       }
     }
-    val compilerPluginDependency = project.configurations.create("knapshotsCompilerPlugin") {
+    val compilerPluginDependency = project.configurations.create("_knapshotsCompilerPlugin") {
       it.isCanBeConsumed = false
       it.isCanBeResolved = true
       it.isTransitive = false
       it.description = "The self-contained compiler plugin JAR used by Knapshots assertions."
     }
     val editorProject = project.extensions.create("knapshots", KnapshotsExtension::class.java)
+    editorProject.compilerPlugin.addImplementation = { notation ->
+      project.dependencies.add(compilerPluginDependency.name, notation)
+    }
     editorProject.compilerPlugin.options.convention(emptyMap())
     val recordingOverride = project.providers.gradleProperty("knapshots.recording").map { value ->
       try { SnapshotRecording.valueOf(value.uppercase(java.util.Locale.ROOT)) }
@@ -110,19 +113,28 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
           compilerPluginId(plugin)?.let { editorProject.compilerPlugin.id.convention(it) }
         }
       }
-      // A compiler plugin declared in this project can be tested without spelling its JAR path.
-      val compilerService = project.layout.projectDirectory.file(
-        "src/main/resources/META-INF/services/org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar",
-      ).asFile
-      if (compilerService.isFile && project.tasks.findByName("jar") is Jar) {
+      // Prefer the current project's compiler plugin. Otherwise use a single unambiguous
+      // registered plugin in this build, without relying on project names.
+      val servicePath = "src/main/resources/META-INF/services/org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar"
+      val ownService = project.layout.projectDirectory.file(servicePath).asFile.isFile
+      if (ownService && project.tasks.findByName("jar") is Jar) {
         editorProject.compilerPlugin.artifact.convention(project.tasks.named("jar", Jar::class.java).flatMap { it.archiveFile })
+      } else if (compilerPluginDependency.allDependencies.isEmpty()) {
+        val candidates = project.rootProject.allprojects.filter { candidate ->
+          candidate != project && candidate.layout.projectDirectory.file(servicePath).asFile.isFile
+        }.map { it.path }.sorted()
+        if (candidates.size == 1) {
+          project.dependencies.add(compilerPluginDependency.name, project.dependencies.project(mapOf("path" to candidates.single())))
+        } else if (candidates.size > 1) {
+          val message = "Multiple compiler plugins found: ${candidates.joinToString()}. Select one with knapshots { compilerPlugin { implementation(project(\":module\")) } }."
+          editorProject.compilerPlugin.artifact.convention(project.layout.file(project.providers.provider<java.io.File> { error(message) }))
+        }
       }
-      // A dependency explicitly selected by the consumer takes precedence over discovery.
-      // The elements provider carries project-artifact build dependencies to the test task.
+      // The resolved dependency provider carries its producing tasks to the test task.
       if (compilerPluginDependency.allDependencies.isNotEmpty()) {
         val artifact = compilerPluginDependency.elements.map { files ->
           require(files.size == 1) {
-            "knapshotsCompilerPlugin must resolve to exactly one compiler plugin JAR; found ${files.size}."
+            "The compiler plugin implementation must resolve to exactly one JAR; found ${files.size}."
           }
           files.single().asFile
         }

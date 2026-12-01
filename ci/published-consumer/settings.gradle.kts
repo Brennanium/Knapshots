@@ -17,5 +17,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "knapshots-published-consumer"
 
-include(":compiler", ":compiler-dependency", ":compiler-options", ":multiplatform")
+include(":compiler", ":compiler-dependency", ":compiler-discovery", ":compiler-options", ":multiplatform")
 if (providers.gradleProperty("knapshotsVersion").orNull == "0.1.0") include(":stable")

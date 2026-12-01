@@ -42,6 +42,9 @@ public abstract class KefsConfiguration {
 public abstract class CompilerPluginConfiguration {
   public abstract val id: Property<String>
   public abstract val artifact: RegularFileProperty
+  internal lateinit var addImplementation: (Any) -> Unit
+  /** Select a compiler plugin dependency when automatic discovery is not appropriate. */
+  public fun implementation(notation: Any) { addImplementation(notation) }
   public abstract val firOption: Property<String>
   public abstract val irOption: Property<String>
   /** Default options passed to the configured compiler plugin. */

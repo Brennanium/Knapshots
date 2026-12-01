@@ -149,10 +149,38 @@ class KnapshotsPluginTest {
       val result = if (failure) runner.buildAndFail() else runner.build()
       if (expected != null) assertContains(result.output, expected)
     }
-    build("add(\"knapshotsCompilerPlugin\", files(\"first.jar\"))", "", "COMPILER_ARTIFACT=first.jar")
-    val multiple = "add(\"knapshotsCompilerPlugin\", files(\"first.jar\", \"second.jar\"))"
-    build(multiple, "", "knapshotsCompilerPlugin must resolve to exactly one compiler plugin JAR; found 2", failure = true)
-    build(multiple, "compilerPlugin.artifact.set(layout.projectDirectory.file(\"chosen.jar\"))", "COMPILER_ARTIFACT=chosen.jar")
+    build("", "compilerPlugin { implementation(files(\"first.jar\")) }", "COMPILER_ARTIFACT=first.jar")
+    val multiple = "compilerPlugin { implementation(files(\"first.jar\", \"second.jar\")) }"
+    build("", multiple, "The compiler plugin implementation must resolve to exactly one JAR; found 2", failure = true)
+    build("", multiple + "; compilerPlugin.artifact.set(layout.projectDirectory.file(\"chosen.jar\"))", "COMPILER_ARTIFACT=chosen.jar")
+  }
+
+  @Test fun `discovers a single compiler plugin module and diagnoses ambiguity`(@TempDir dir: Path) {
+    Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"; include(\":tests\", \":alpha\", \":beta\")")
+    listOf("alpha", "beta", "tests").forEach { Files.createDirectories(dir.resolve(it)) }
+    listOf("alpha", "beta").forEach { Files.writeString(dir.resolve(it).resolve("build.gradle.kts"), "plugins { java }") }
+    fun register(name: String) {
+      val service = dir.resolve("$name/src/main/resources/META-INF/services/org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar")
+      Files.createDirectories(service.parent)
+      Files.writeString(service, "example.Registrar\n")
+    }
+    fun build(override: String = "", failure: Boolean = false): String {
+      Files.writeString(dir.resolve("tests/build.gradle.kts"), """
+        plugins { java; id("io.github.brennanium.knapshots") }
+        knapshots { automaticallyAddDependencies.set(false); $override }
+        val artifact = knapshots.compilerPlugin.artifact
+        tasks.register("inspect") { val file = artifact; inputs.file(file); doLast { println("SELECTED=" + file.get().asFile.name) } }
+      """.trimIndent())
+      val runner = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+        .withArguments(":tests:inspect", "--configuration-cache")
+      return (if (failure) runner.buildAndFail() else runner.build()).output
+    }
+    register("alpha")
+    assertContains(build(), "SELECTED=alpha.jar")
+    assertContains(build(), "Configuration cache entry reused")
+    register("beta")
+    assertContains(build(failure = true), "Multiple compiler plugins found: :alpha, :beta")
+    assertContains(build("compilerPlugin { implementation(project(\":beta\")) }"), "SELECTED=beta.jar")
   }
 
   @Test fun `compiler plugin options reach the test process`(@TempDir dir: Path) {
