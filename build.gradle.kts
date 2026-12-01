@@ -151,13 +151,25 @@ tasks.register<Exec>("verifyPublishedConsumer") {
 }
 
 
+/** Exercise the published compiler host on a different supported Kotlin version. */
+tasks.register<Exec>("verifyPublishedCompilerVersionOverride") {
+  group = "verification"
+  description = "Runs published compiler assertions with Kotlin 2.4.20."
+  dependsOn(publicModules.map { ":$it:publishAllPublicationsToConsumerVerificationRepository" })
+  mustRunAfter("verifyPublishedConsumer")
+  environment("KNAPSHOTS_REPOSITORY", layout.buildDirectory.dir("consumer-repository").get().asFile.absolutePath)
+  val wrapper = if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "./gradlew"
+  workingDir = rootDir
+  commandLine(wrapper, "-p", "ci/published-consumer", ":compiler:test", "-PknapshotsVersion=${project.version}", "-Pknapshots.compilerVersionUnderTest=2.4.20", "--no-daemon")
+}
+
 /** Exercise the same consumer with stable, release-shaped coordinates. */
 tasks.register<Exec>("verifyReleaseConsumer") {
   group = "verification"
   description = "Tests an unpublished local 0.1.0 release as a normal Maven consumer."
   val wrapper = if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "./gradlew"
   workingDir = rootDir
-  commandLine(wrapper, "verifyPublishedConsumer", "-PVERSION_NAME=0.1.0", "--no-daemon")
+  commandLine(wrapper, "verifyPublishedConsumer", "verifyPublishedCompilerVersionOverride", "-PVERSION_NAME=0.1.0", "--no-daemon")
   providers.gradleProperty("knapshots.releaseAdapterArchive").orNull?.let {
     args("-Pknapshots.releaseAdapterArchive=$it")
   }
