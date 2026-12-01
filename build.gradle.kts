@@ -26,8 +26,11 @@ allprojects {
   }
 }
 
-// A local repository makes it possible to exercise the published artifacts from a separate build.
-// Remote publication and signing are intentionally configured separately when a release is made.
+// Local repositories support consumer checks and an offline signed release bundle.
+// No task uploads to Maven Central.
+val releaseSigning = providers.gradleProperty("knapshots.releaseSigning").map(String::toBoolean).orElse(false)
+val centralStaging = providers.gradleProperty("knapshots.centralStaging")
+  .map { layout.projectDirectory.dir(it) }.orElse(layout.buildDirectory.dir("central-staging"))
 val publicModules = setOf(
   "knapshots-snapshots", "knapshots-junit", "knapshots-compiler", "knapshots-compiler-gradle", "knapshots-bytecode",
   "knapshots-ksp", "knapshots-editor", "knapshots-editor-junit", "knapshots-ide-runner",
@@ -37,6 +40,7 @@ subprojects {
   if (name in publicModules) {
     pluginManager.apply("maven-publish")
     pluginManager.apply("org.jetbrains.dokka")
+    if (releaseSigning.get()) pluginManager.apply("signing")
     val documentationJar = tasks.register<Jar>("dokkaJavadocJar") {
       archiveClassifier.set("javadoc")
       dependsOn(rootProject.tasks.named("dokkaGeneratePublicationHtml"))
@@ -46,6 +50,10 @@ subprojects {
     }
     extensions.configure<org.gradle.api.publish.PublishingExtension> {
       repositories {
+        if (releaseSigning.get()) maven {
+          name = "centralStaging"
+          url = centralStaging.get().asFile.toURI()
+        }
         maven {
           name = "consumerVerification"
           url = rootProject.layout.buildDirectory.dir("consumer-repository").get().asFile.toURI()
@@ -75,11 +83,80 @@ subprojects {
         }
       }
     }
+    // Kotlin and Java both contribute a sources archive to this JVM component. Keep the
+    // Java sources variant, which already includes Kotlin sources, so two tasks never
+    // write different archives to the same published filename.
+    afterEvaluate {
+      configurations.findByName("sourcesElements")?.outgoing?.artifacts?.removeIf { artifact ->
+        artifact.buildDependencies.getDependencies(null).any { it.name == "kotlinSourcesJar" }
+      }
+    }
+    if (releaseSigning.get()) {
+      val publications = extensions.getByType<org.gradle.api.publish.PublishingExtension>().publications
+      extensions.configure<org.gradle.plugins.signing.SigningExtension> {
+        val key = providers.gradleProperty("signingInMemoryKey").orNull
+          ?: error("Provide signingInMemoryKey when knapshots.releaseSigning is enabled.")
+        val password = providers.gradleProperty("signingInMemoryKeyPassword").orNull.orEmpty()
+        useInMemoryPgpKeys(key, password)
+        sign(publications)
+      }
+      tasks.withType<org.gradle.api.publish.maven.tasks.PublishToMavenRepository>().configureEach {
+        if (name.endsWith("ToCentralStagingRepository")) dependsOn(rootProject.tasks.named("checkCentralStagingEmpty"))
+      }
+    }
   }
 }
 
+val checkCentralStagingEmpty = tasks.register("checkCentralStagingEmpty") {
+  val adapter = providers.gradleProperty("knapshots.releaseAdapterArchive")
+  val version = project.version.toString()
+  doLast {
+    check(!version.endsWith("-SNAPSHOT", true)) { "A Central bundle requires a release version." }
+    check(adapter.orNull?.let { file(it).isFile } == true) {
+      "Provide an existing -Pknapshots.releaseAdapterArchive before signing release artifacts."
+    }
+    val directory = centralStaging.get().asFile
+    check(!directory.exists() || directory.walkTopDown().none { it.isFile }) {
+      "Central staging directory must be empty: $directory. Choose a fresh directory with -Pknapshots.centralStaging."
+    }
+  }
+}
 
-val documentationVersion = providers.gradleProperty("documentationVersion").orElse("main")
+tasks.register<Zip>("assembleCentralBundle") {
+  group = "publishing"
+  description = "Builds a signed Maven Central bundle locally; it does not upload."
+  val signingEnabled = releaseSigning.get()
+  if (signingEnabled) dependsOn(publicModules.map { ":$it:publishAllPublicationsToCentralStagingRepository" })
+  val releaseVersion = project.version.toString()
+  val modules = publicModules.sorted()
+  val staging = centralStaging
+  doFirst {
+    check(signingEnabled) { "Enable -Pknapshots.releaseSigning=true and provide an in-memory signing key." }
+    check(!releaseVersion.endsWith("-SNAPSHOT", true)) { "A Central bundle requires a release version." }
+    val root = staging.get().asFile
+    modules.forEach { module ->
+      val directory = root.resolve("io/github/brennanium/$module/$releaseVersion")
+      val base = "$module-$releaseVersion"
+      listOf("$base.pom", "$base.jar", "$base-sources.jar", "$base-javadoc.jar").forEach { file ->
+        listOf(file, "$file.asc", "$file.md5", "$file.sha1").forEach { name ->
+          check(directory.resolve(name).isFile) { "Missing Central bundle file: ${directory.resolve(name)}" }
+        }
+      }
+    }
+    root.walkTopDown().filter { it.isFile && (it.name.endsWith(".pom") || it.name.endsWith(".jar") || it.name.endsWith(".module")) }.forEach { file ->
+      check(file.parentFile.resolve("${file.name}.asc").isFile) { "Missing signature: $file" }
+    }
+  }
+  archiveFileName.set("knapshots-$releaseVersion-central-bundle.zip")
+  destinationDirectory.set(layout.buildDirectory.dir("central-bundle"))
+  from(staging) {
+    exclude("**/maven-metadata*", "**/*.asc.md5", "**/*.asc.sha1", "**/*.asc.sha256", "**/*.asc.sha512")
+  }
+}
+
+val documentationVersion = providers.gradleProperty("documentationVersion")
+  .orElse(providers.gradleProperty("VERSION_NAME").filter { !it.endsWith("-SNAPSHOT", ignoreCase = true) })
+  .orElse("main")
 val docsPython = providers.gradleProperty("docsPython").orElse("python3")
 val docsSiteDirectory = layout.buildDirectory.dir("docs/site")
 
