@@ -37,6 +37,13 @@ subprojects {
   if (name in publicModules) {
     pluginManager.apply("maven-publish")
     pluginManager.apply("org.jetbrains.dokka")
+    val documentationJar = tasks.register<Jar>("dokkaJavadocJar") {
+      archiveClassifier.set("javadoc")
+      dependsOn(rootProject.tasks.named("dokkaGeneratePublicationHtml"))
+      from(rootProject.layout.buildDirectory.dir("docs/api")) {
+        include("${project.name}/**", "images/**", "scripts/**", "styles/**", "ui-kit/**")
+      }
+    }
     extensions.configure<org.gradle.api.publish.PublishingExtension> {
       repositories {
         maven {
@@ -53,11 +60,13 @@ subprojects {
         }
       }
       publications.withType<org.gradle.api.publish.maven.MavenPublication>().configureEach {
+        if (name == "library" || name == "pluginMaven") artifact(documentationJar)
         pom {
           name.set(project.name)
           description.set("Kotlin snapshot, compiler plugin, and editor testing tools")
           url.set("https://github.com/Brennanium/Knapshots")
           licenses { license { name.set("MIT License"); url.set("https://opensource.org/license/mit") } }
+          developers { developer { id.set("Brennanium"); name.set("Brennanium"); url.set("https://github.com/Brennanium") } }
           scm {
             url.set("https://github.com/Brennanium/Knapshots")
             connection.set("scm:git:https://github.com/Brennanium/Knapshots.git")
@@ -122,6 +131,33 @@ tasks.register<Exec>("docsServe") {
 }
 
 
+/** Check the local publication contents without contacting a remote repository. */
+tasks.register("verifyLocalReleaseArtifacts") {
+  group = "verification"
+  description = "Checks locally published POMs, source JARs, and Dokka documentation JARs."
+  dependsOn(publicModules.map { ":$it:publishAllPublicationsToConsumerVerificationRepository" })
+  val repository = layout.buildDirectory.dir("consumer-repository")
+  val releaseVersion = project.version.toString()
+  val modules = publicModules.sorted()
+  doLast {
+    modules.forEach { module ->
+      val directory = repository.get().dir("io/github/brennanium/$module/$releaseVersion").asFile
+      val base = "$module-$releaseVersion"
+      listOf("$base.jar", "$base-sources.jar", "$base-javadoc.jar", "$base.pom").forEach { name ->
+        check(directory.resolve(name).isFile) { "Missing local publication artifact: ${directory.resolve(name)}" }
+      }
+      ZipFile(directory.resolve("$base-javadoc.jar")).use { jar ->
+        check(jar.entries().asSequence().any { it.name.startsWith("$module/") && it.name.endsWith(".html") }) {
+          "$module documentation JAR has no module API pages."
+        }
+      }
+      val pom = directory.resolve("$base.pom").readText()
+      check("<developers>" in pom && "<licenses>" in pom && "<scm>" in pom) { "$module POM is missing required metadata." }
+    }
+    logger.lifecycle("Verified ${modules.size} local module publications, including sources, documentation, and POM metadata.")
+  }
+}
+
 /** Verify the artifacts and plugin marker from a separate, non-composite build. */
 tasks.register<Exec>("verifyPublishedConsumer") {
   group = "verification"
@@ -165,13 +201,27 @@ tasks.register<Exec>("verifyPublishedCompilerVersionOverride") {
   commandLine(wrapper, "-p", "ci/published-consumer", ":compiler:test", "-PknapshotsVersion=${project.version}", "-Pknapshots.compilerVersionUnderTest=2.4.20", "--no-daemon")
 }
 
+/** Verify the default matrix runner against actual Kotlin versions in a published consumer. */
+tasks.register<Exec>("verifyPublishedCompilerCompatibility") {
+  group = "verification"
+  description = "Runs the published compatibility task with Kotlin 2.4.20 and 2.4.21."
+  dependsOn(publicModules.map { ":$it:publishAllPublicationsToConsumerVerificationRepository" })
+  dependsOn(":knapshots-test-compiler-plugin:jar")
+  mustRunAfter("verifyPublishedConsumer", "verifyPublishedCompilerVersionOverride")
+  environment("KNAPSHOTS_REPOSITORY", layout.buildDirectory.dir("consumer-repository").get().asFile.absolutePath)
+  environment("KNAPSHOTS_FIXTURE_COMPILER", project(":knapshots-test-compiler-plugin").layout.buildDirectory.file("libs/knapshots-test-compiler-plugin-${project.version}.jar").get().asFile.absolutePath)
+  val wrapper = if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "./gradlew"
+  workingDir = rootDir
+  commandLine(wrapper, "-p", "ci/published-consumer", ":compiler:compilerCompatibility", "--kotlin-version", "2.4.20,2.4.21", "--platform", "jvm", "-PknapshotsVersion=${project.version}", "--no-daemon")
+}
+
 /** Exercise the same consumer with stable, release-shaped coordinates. */
 tasks.register<Exec>("verifyReleaseConsumer") {
   group = "verification"
   description = "Tests an unpublished local 0.1.0 release as a normal Maven consumer."
   val wrapper = if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "./gradlew"
   workingDir = rootDir
-  commandLine(wrapper, "verifyPublishedConsumer", "verifyPublishedCompilerVersionOverride", "-PVERSION_NAME=0.1.0", "--no-daemon")
+  commandLine(wrapper, "verifyLocalReleaseArtifacts", "verifyPublishedConsumer", "verifyPublishedCompilerVersionOverride", "verifyPublishedCompilerCompatibility", "-PVERSION_NAME=0.1.0", "--no-daemon")
   providers.gradleProperty("knapshots.releaseAdapterArchive").orNull?.let {
     args("-Pknapshots.releaseAdapterArchive=$it")
   }
