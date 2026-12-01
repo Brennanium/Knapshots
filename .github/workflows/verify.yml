@@ -16,6 +16,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - run: python3 -m unittest scripts/test_verify_central_bundle.py
       # This fixture checks packaging only. The separate adapter matrix builds and runs a real adapter.
       - run: python3 scripts/create-test-adapter.py "$RUNNER_TEMP/test-adapter.zip"
       - run: ./gradlew check verifyLocalReleaseArtifacts verifyPublishedConsumer verifyPublishedCompilerCompatibility -PVERSION_NAME=0.1.0 -Pknapshots.releaseAdapterArchive="$RUNNER_TEMP/test-adapter.zip"

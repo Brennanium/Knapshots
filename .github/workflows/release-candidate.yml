@@ -1,0 +1,177 @@
+name: Verify release candidate offline
+
+on:
+  push:
+    branches: [feature/bundled-adapter-matrix]
+  workflow_dispatch:
+    inputs:
+      ide_versions:
+        description: JSON array of Android Studio releases to test against the candidate
+        required: true
+        default: '["2026.2.2.10", "2026.2.1.8"]'
+      baseline_ide:
+        description: Android Studio release used to build the bundled adapter
+        required: true
+        default: '2026.1.4.8'
+
+permissions:
+  contents: read
+
+jobs:
+  release-candidate:
+    name: Build and verify a signed test bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '25' }
+      - name: Save JDK 25 path
+        run: echo "KNAPSHOTS_JDK25=$JAVA_HOME" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.11' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: python3 -m pip install -r docs/requirements.txt
+      - name: Build the release-shaped IDE adapter
+        env:
+          KNAPSHOTS_CHECKOUT: ${{ github.workspace }}
+          KNAPSHOTS_VERSION: '0.1.0'
+          BASELINE_IDE: ${{ inputs.baseline_ide || '2026.1.4.8' }}
+        run: |
+          export GRADLE_OPTS="-Dorg.gradle.java.installations.paths=$KNAPSHOTS_JDK25"
+          ./gradlew -p ci/bundled-adapter-build-matrix editorCompatibility --ide-version "$BASELINE_IDE" --no-configuration-cache
+      - name: Preserve the candidate before verification
+        run: cp -R build/consumer-repository "$RUNNER_TEMP/knapshots-tested-candidate"
+      - name: Run release checks and build a signed test bundle
+        run: |
+          set -eu
+          export GNUPGHOME="$RUNNER_TEMP/knapshots-test-gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'Knapshots CI Test <test@example.invalid>' ed25519 sign 1d
+          gpg --batch --export 'Knapshots CI Test' > "$RUNNER_TEMP/knapshots-test-public.gpg"
+          export ORG_GRADLE_PROJECT_signingInMemoryKey="$(gpg --batch --armor --export-secret-keys 'Knapshots CI Test')"
+          adapter="$GITHUB_WORKSPACE/ci/bundled-adapter-builder/build/distributions/knapshots-adapter-builder-0.1.0.zip"
+          ./gradlew check verifyReleaseConsumer docsBuild assembleCentralBundle \
+            -PVERSION_NAME=0.1.0 -Pknapshots.releaseSigning=true \
+            -Pknapshots.centralStaging="$RUNNER_TEMP/knapshots-central-stage" \
+            -Pknapshots.releaseAdapterArchive="$adapter" --no-configuration-cache
+          unset ORG_GRADLE_PROJECT_signingInMemoryKey
+          python3 -m unittest scripts/test_verify_central_bundle.py
+          python3 scripts/verify-central-bundle.py build/central-bundle/knapshots-0.1.0-central-bundle.zip \
+            --version 0.1.0 --keyring "$RUNNER_TEMP/knapshots-test-public.gpg" \
+            --candidate-repository "$RUNNER_TEMP/knapshots-tested-candidate"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tested-release-candidate-repository
+          path: ${{ runner.temp }}/knapshots-tested-candidate/
+          if-no-files-found: error
+      - name: Retain test bundle and reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: offline-release-check-test-key-do-not-publish
+          path: |
+            build/central-bundle/
+            build/reports/
+            ci/published-consumer/**/build/reports/
+            ci/published-consumer/**/build/test-results/
+          if-no-files-found: warn
+
+  editor-matrix:
+    needs: release-candidate
+    name: Candidate editor / Studio ${{ matrix.ide }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        ide: ${{ fromJSON(inputs.ide_versions || '["2026.2.2.10", "2026.2.1.8"]') }}
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: knapshots }
+      - uses: actions/download-artifact@v7
+        with:
+          name: tested-release-candidate-repository
+          path: knapshots/build/consumer-repository
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '25' }
+      - name: Save JDK 25 path
+        run: echo "KNAPSHOTS_JDK25=$JAVA_HOME" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Verify the same candidate in the IDE
+        env:
+          KNAPSHOTS_CHECKOUT: ${{ github.workspace }}/knapshots
+          KNAPSHOTS_REPOSITORY: ${{ github.workspace }}/knapshots/build/consumer-repository
+          KNAPSHOTS_VERSION: '0.1.0'
+          IDE_VERSION: ${{ matrix.ide }}
+          KNAPSHOTS_FIXTURE_TRACE: 'true'
+          KNAPSHOTS_RETAIN_IDE_LOGS: 'true'
+          KNAPSHOTS_EXPERIMENTAL_REFRESH_PSI: ${{ matrix.ide == '2026.1.4.8' && 'true' || 'false' }}
+        run: |
+          export GRADLE_OPTS="-Dorg.gradle.java.installations.paths=$KNAPSHOTS_JDK25"
+          knapshots/gradlew -p knapshots/ci/bundled-adapter-matrix editorCompatibility --ide-version "$IDE_VERSION" --no-configuration-cache
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: release-candidate-editor-${{ strategy.job-index }}
+          path: |
+            knapshots/ci/bundled-adapter-matrix/build/reports/knapshots/
+            knapshots/ci/bundled-adapter-smoke/build/reports/
+            knapshots/ci/bundled-adapter-smoke/build/test-results/
+            knapshots/ci/bundled-adapter-smoke/build/editor-inspections/**/ide-sandbox/log/idea.log
+          if-no-files-found: warn
+          include-hidden-files: true
+
+  kpaths-editor:
+    needs: release-candidate
+    name: Candidate in KPaths / Studio Rabbit 2
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { path: knapshots }
+      - uses: actions/checkout@v6
+        with:
+          repository: Brennanium/KPaths
+          ref: ci/ide-compatibility/knapshots-integration
+          path: kpaths
+      - uses: actions/download-artifact@v7
+        with:
+          name: tested-release-candidate-repository
+          path: knapshots/build/consumer-repository
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.11' }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '25' }
+      - name: Save JDK 25 path
+        run: echo "KPATHS_JDK25=$JAVA_HOME" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - name: Verify the same candidate with KPaths
+        env:
+          KPATHS_CHECKOUT: ${{ github.workspace }}/kpaths
+          KNAPSHOTS_CHECKOUT: ${{ github.workspace }}/knapshots
+          KNAPSHOTS_REPOSITORY: ${{ github.workspace }}/knapshots/build/consumer-repository
+          KNAPSHOTS_VERSION: '0.1.0'
+        run: |
+          export GRADLE_OPTS="-Dorg.gradle.java.installations.paths=$KPATHS_JDK25"
+          knapshots/gradlew -p knapshots/ci/bundled-adapter-kpaths-matrix editorCompatibility --ide-version 2026.2.2.10 --no-configuration-cache
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: release-candidate-kpaths
+          path: |
+            knapshots/ci/bundled-adapter-kpaths-matrix/build/reports/knapshots/
+            knapshots/ci/bundled-adapter-consumer/build/reports/
+            knapshots/ci/bundled-adapter-consumer/build/test-results/
+            kpaths/kpaths-kefs-ide-fixture/build/reports/
+            kpaths/kpaths-kefs-ide-fixture/build/test-results/
+          if-no-files-found: warn
+          include-hidden-files: true

@@ -1,10 +1,12 @@
 name: Bundled adapter compatibility
 
 on:
-  push:
-    branches: [feature/bundled-adapter-matrix]
   workflow_dispatch:
     inputs:
+      candidate_version:
+        description: Version of the single candidate to build and test
+        required: true
+        default: '0.1.0'
       ide_versions:
         description: JSON array of Android Studio release selectors
         required: true
@@ -32,7 +34,7 @@ jobs:
       - name: Build and publish candidate locally
         env:
           KNAPSHOTS_CHECKOUT: ${{ github.workspace }}
-          KNAPSHOTS_VERSION: 0.1.0-ci
+          KNAPSHOTS_VERSION: ${{ inputs.candidate_version || '0.1.0-ci' }}
           BASELINE_IDE: ${{ inputs.baseline_ide || '2026.1.4.8' }}
         run: |
           export GRADLE_OPTS="-Dorg.gradle.java.installations.paths=$KNAPSHOTS_JDK25"
@@ -71,7 +73,7 @@ jobs:
         env:
           KNAPSHOTS_CHECKOUT: ${{ github.workspace }}/knapshots
           KNAPSHOTS_REPOSITORY: ${{ github.workspace }}/knapshots/build/consumer-repository
-          KNAPSHOTS_VERSION: 0.1.0-ci
+          KNAPSHOTS_VERSION: ${{ inputs.candidate_version || '0.1.0-ci' }}
           IDE_VERSION: ${{ matrix.ide }}
           KNAPSHOTS_FIXTURE_TRACE: 'true'
           KNAPSHOTS_RETAIN_IDE_LOGS: 'true'
