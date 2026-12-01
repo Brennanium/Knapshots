@@ -1,10 +1,10 @@
 # Compatibility orchestration
 
-The intended Gradle entry points select toolchains per invocation:
+The Gradle entry points select toolchains per invocation:
 
 ```shell
 ./gradlew editorCompatibility --ide-version 2026.2.2.8
-./gradlew compilerCompatibility --kotlin-version 2.4.20,2.4.21,'2.5.0-dev*' --platform jvm,native
+./gradlew compilerCompatibility --kotlin-version 2.4.20,2.4.21,'2.5.0-dev*' --platform jvm
 ```
 
 To use an existing installation locally, pass its path instead of a version:
@@ -17,9 +17,13 @@ Knapshots reads the IDE build from its product metadata and looks up the corresp
 
 Downloaded IDE archives are cached under the Gradle user home at `caches/knapshots/ide-distributions` and checked against the official SHA-256 before each reuse. Set `-Pknapshots.ideCache=/path/to/cache`, `KNAPSHOTS_IDE_CACHE`, or `knapshotsCompatibility { ideCache.set(...) }` to choose another directory. Removing an archive causes it to be downloaded again; an invalid checksum causes it to be replaced. Archives are reused, but Linux distributions are extracted and macOS images are mounted for each run.
 
-These tasks are experimental. By default, editor compatibility runs the current project’s `test` task with the selected IDE and, when configured, KEFS. Set `knapshotsCompatibility.editorTestTask` to select a different Gradle test task. Custom executable drivers remain available for projects that need additional preparation. Compiler selectors accept comma-separated lists and repeated `--kotlin-version` options, including dev families such as `2.5.0-dev*`. Quote wildcard selectors to prevent shell expansion. The report records the concrete version selected; duplicate resolved versions run once. IDE selectors accept a full version or build and `latest-stable`.
+These tasks are experimental. By default, compiler compatibility runs the current project's JVM `test` task for each selected Kotlin version. It selects the Kotlin Gradle plugin version in the tested build, verifies the version actually loaded, and requires at least one test to run. The test task runs again for each entry. Set `knapshotsCompatibility.compilerTestTask` to an absolute Gradle task path when the tests use another task, for example `":compiler-tests:test"`.
 
-Compiler and editor compatibility are independent dimensions. Compiler compatibility invokes the configured project driver for each selected Kotlin version and reports its result. The driver owns the choice and reporting of JVM, Native, and consumer tests. Editor compatibility resolves an Android Studio release, verifies its official download checksum, and runs the test task or custom editor driver. Its report records the actual IDE build; when KEFS discovery is enabled it also records the IDE compiler version. A local IDE override must match the selected build.
+The default runner changes Kotlin plugin requests in the current Gradle build; it does not rewrite separately included builds or arbitrary version strings in build scripts. Gradle can reject an override when multiple modules each explicitly declare a Kotlin plugin version; centralize the plugin version or use a custom driver for that build. The tests determine what behavior is checked. A compiler-plugin test checks that plugin only when the test loads it. The default runner supports JVM tests; use a custom compiler driver for Native or other project-specific checks.
+
+Editor compatibility runs the current project's `test` task with the selected IDE and, when configured, KEFS. Set `knapshotsCompatibility.editorTestTask` to select a different Gradle test task. Custom executable drivers remain available for projects that need additional preparation. Compiler selectors accept comma-separated lists and repeated `--kotlin-version` options, including dev families such as `2.5.0-dev*`. Quote wildcard selectors to prevent shell expansion. The report records the concrete version selected; duplicate resolved versions run once. IDE selectors accept a full version or build and `latest-stable`.
+
+Compiler and editor compatibility are independent dimensions. Compiler compatibility reports the actual Kotlin version and test result, or delegates to the configured custom driver. Editor compatibility resolves an Android Studio release, verifies its official download checksum, and runs the test task or custom editor driver. Its report records the actual IDE build; when KEFS discovery is enabled it also records the IDE compiler version. A local IDE override must match the selected build.
 
 Apply `io.github.brennanium.knapshots`. For custom preparation, configure an executable driver:
 

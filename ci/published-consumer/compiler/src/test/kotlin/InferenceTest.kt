@@ -8,9 +8,8 @@ class InferenceTest {
     assertCompiler("class Example") { succeeds() }
     assertEquals("yes", System.getProperty("knapshots.consumer.compilerLoaded"))
   }
-
   @Test fun `selected compiler drives versioned expectations`() {
-    val expected = checkNotNull(System.getProperty("knapshots.test.expectedCompilerVersion"))
+    val expected = checkNotNull(System.getProperty("knapshots.compiler.kotlinVersion"))
     val version = Class.forName("org.jetbrains.kotlin.config.KotlinCompilerVersion")
       .getMethod("getVersion").invoke(null) as String
     assertEquals(expected, version)
@@ -20,4 +19,5 @@ class InferenceTest {
       versioned("2.4.21") { if (expected == "2.4.21") succeeds() else fails() }
     }
   }
+
 }

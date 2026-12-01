@@ -1,10 +1,10 @@
 plugins {
-  kotlin("jvm") version "2.4.21"
+  kotlin("jvm")
   id("io.github.brennanium.knapshots")
 }
-val testedCompilerVersion = providers.gradleProperty("knapshots.compilerVersionUnderTest").orElse("2.4.21")
 knapshots {
   compiler()
+  wrapperRoot.set(layout.projectDirectory.dir("../../.."))
   providers.gradleProperty("knapshots.compilerVersionUnderTest").orNull?.let { compilerPlugin.kotlinVersion.set(it) }
 }
 
@@ -19,5 +19,4 @@ tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin") {
 }
 tasks.test {
   useJUnitPlatform()
-  systemProperty("knapshots.test.expectedCompilerVersion", testedCompilerVersion.get())
 }

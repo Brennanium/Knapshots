@@ -79,11 +79,23 @@ class CompilerCompatibilityPluginTest {
     assertContains(report, "\"successful\": true")
   }
 
-  @Test fun `a missing driver fails clearly`(@TempDir dir: Path) {
+  @Test fun `default JVM runner verifies actual version and executed tests`(@TempDir dir: Path) {
     Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"")
     Files.writeString(dir.resolve("build.gradle.kts"), "plugins { id(\"io.github.brennanium.knapshots.compatibility\") }")
-    val result = runner(dir).withArguments("compilerCompatibility", "--kotlin-version", "2.4.21").buildAndFail()
-    assertContains(result.output, "Configure knapshotsCompatibility.compilerDriver")
+    val wrapper = dir.resolve("gradlew")
+    Files.writeString(wrapper, "#!/bin/sh\necho \"PROJECT_OPTION=\$ORG_GRADLE_PROJECT_example\"\necho 'KNAPSHOTS_INTERNAL_KOTLIN_VERSION 2.4.21'\necho 'KNAPSHOTS_INTERNAL_TEST_COUNT 1'\n")
+    check(wrapper.toFile().setExecutable(true))
+    val result = runner(dir).withArguments("compilerCompatibility", "--kotlin-version", "2.4.21", "--platform", "jvm", "-Pexample=forwarded").build()
+    assertContains(result.output, "PROJECT_OPTION=forwarded")
+    val report = Files.readString(dir.resolve("build/reports/knapshots/compiler-compatibility.json"))
+    assertContains(report, "Kotlin 2.4.21; 1 tests executed")
+    Files.writeString(wrapper, "#!/bin/sh\necho 'KNAPSHOTS_INTERNAL_KOTLIN_VERSION 2.4.20'\necho 'KNAPSHOTS_INTERNAL_TEST_COUNT 1'\n")
+    assertContains(runner(dir).withArguments("compilerCompatibility", "--kotlin-version", "2.4.21").buildAndFail().output, "Expected Kotlin 2.4.21 but detected 2.4.20")
+    Files.writeString(wrapper, "#!/bin/sh\necho 'KNAPSHOTS_INTERNAL_KOTLIN_VERSION 2.4.21'\necho 'KNAPSHOTS_INTERNAL_TEST_COUNT 0'\n")
+    assertContains(runner(dir).withArguments("compilerCompatibility", "--kotlin-version", "2.4.21").buildAndFail().output, "No tests ran")
+    Files.writeString(wrapper, "#!/bin/sh\necho 'KNAPSHOTS_INTERNAL_TEST_COUNT 1'\n")
+    assertContains(runner(dir).withArguments("compilerCompatibility", "--kotlin-version", "2.4.21").buildAndFail().output, "No Kotlin JVM or Multiplatform plugin")
+    assertContains(runner(dir).withArguments("compilerCompatibility", "--kotlin-version", "2.4.21", "--platform", "native").buildAndFail().output, "supports JVM tests only")
   }
 
   private fun runner(dir: Path): GradleRunner = GradleRunner.create()

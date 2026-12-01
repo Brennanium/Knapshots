@@ -24,18 +24,7 @@ The distinction matters: a successful compiler assertion does not establish that
 
 ## Configuring compiler assertions today
 
-Configure the compiler plugin once in Gradle. The artifact is the plugin JAR under test; the optional FIR and IR settings are the plugin-specific options that write those captures:
-
-```kotlin
-knapshots {
-  compilerPlugin {
-    artifact.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
-    id.set("example.compiler-plugin")
-    firOption.set("firSnapshot")
-    irOption.set("irSnapshot")
-  }
-}
-```
+Knapshots discovers a compiler plugin with the standard registration service in the current project, or a single such plugin in another module of the build. You can select a different implementation in `knapshots { compilerPlugin { ... } }`; see [testing compiler plugins](COMPILER.md#configure-the-plugin-under-test).
 
 Knapshots uses the test task's runtime classpath and the loaded Kotlin compiler version. If the target Kotlin compiler Gradle plugin is already applied and exposes its compiler ID, the ID can be inferred. You can then start with just the source:
 
@@ -86,7 +75,7 @@ Configure a project-wide mode with `knapshots { recording.set(...) }` or `-Pknap
 
 A host can use `temporaryCompilerHost` to receive a fresh temporary working directory for each compilation; Knapshots removes it when the host finishes. A caller-supplied directory is a possible future override for inspecting output or preparing project files. Its ownership, existing-file behavior, and cleanup rules are not defined yet.
 
-This setup is experimental and requires the Knapshots Gradle plugin and compiler module. Knapshots' own tests use a small [internal compiler plugin](TEST-FIXTURES.md) to exercise diagnostics, FIR/IR phase observations, IR transformation, inline recording, bytecode, and both compiler hosts. A separate consumer test exercises an independently built compiler plugin.
+Compiler testing requires the compiler module; the Gradle plugin configures the default host. Knapshots' own tests use a small [internal compiler plugin](TEST-FIXTURES.md) to exercise diagnostics, FIR/IR phase observations, IR transformation, inline recording, bytecode, and both compiler hosts. A separate consumer test exercises an independently built compiler plugin.
 
 ## Expectations for different Kotlin versions
 

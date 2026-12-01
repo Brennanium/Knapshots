@@ -70,7 +70,7 @@ To manage dependencies manually, set `automaticallyAddDependencies.set(false)` a
 
 ## Test a compiler plugin
 
-When the project under test registers a `CompilerPluginRegistrar` using the standard service file, Knapshots can discover its JAR. Start with the source you want to check:
+When a compiler plugin registers a `CompilerPluginRegistrar` using the standard service file, Knapshots can discover its JAR in the current project or an unambiguous module in the same build. Start with the source you want to check:
 
 ```kotlin
 assertCompiler("""

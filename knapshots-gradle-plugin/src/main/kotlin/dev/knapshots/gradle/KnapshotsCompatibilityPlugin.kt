@@ -35,6 +35,8 @@ import java.io.File
 public abstract class CompatibilityExtension {
   /** Executable accepting `--kotlin-version <version>` and returning a process exit code. */
   public abstract val compilerDriver: RegularFileProperty
+  /** JVM test task used when no custom compiler driver is configured. */
+  public abstract val compilerTestTask: Property<String>
   /** Executable accepting `--ide-path <path>`. */
   public abstract val editorDriver: RegularFileProperty
   /** Gradle test task invoked when no custom editor driver is configured. */
@@ -200,6 +202,7 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
         .orElse(project.gradle.gradleUserHomeDir.resolve("caches/knapshots/ide-distributions")),
     ))
     extension.useKefs.convention(editorProject.idePlugin.kefs.enabled.orElse(false))
+    extension.compilerTestTask.convention(if (project.path == ":") ":test" else "${project.path}:test")
     extension.editorTestTask.convention(if (project.path == ":") ":test" else "${project.path}:test")
     extension.editorScenarios.convention(emptyMap())
     extension.editorPreparationTasks.convention(emptyList())
@@ -209,6 +212,10 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       task.group = "verification"
       task.description = "Run compiler compatibility checks for selected Kotlin versions."
       task.driver.set(extension.compilerDriver)
+      task.testTask.set(extension.compilerTestTask)
+      task.buildRoot.set(project.rootProject.layout.projectDirectory)
+      task.wrapperRoot.set(editorProject.wrapperRoot)
+      task.commandLineProperties.set(project.gradle.startParameter.projectProperties)
       task.driverEnvironment.set(extension.driverEnvironment)
       task.reportFile.set(project.layout.buildDirectory.file("reports/knapshots/compiler-compatibility.json"))
     }
@@ -258,7 +265,11 @@ public abstract class CompilerCompatibilityTask : DefaultTask() {
   @get:PathSensitive(PathSensitivity.ABSOLUTE)
   public abstract val driver: RegularFileProperty
 
+  @get:Input public abstract val testTask: Property<String>
+  @get:Internal public abstract val wrapperRoot: DirectoryProperty
+  @get:Internal public abstract val buildRoot: DirectoryProperty
   @get:Input public abstract val platforms: ListProperty<String>
+  @get:Input public abstract val commandLineProperties: MapProperty<String, String>
   @get:Input public abstract val driverEnvironment: MapProperty<String, String>
   @get:OutputFile public abstract val reportFile: RegularFileProperty
 
@@ -276,11 +287,19 @@ public abstract class CompilerCompatibilityTask : DefaultTask() {
   public fun runCompatibility() {
     val selectors = kotlinVersions.getOrElse(emptyList())
     if (selectors.isEmpty()) throw GradleException("Specify at least one --kotlin-version.")
-    val executable = driver.orNull?.asFile ?: throw GradleException(
-      "Configure knapshotsCompatibility.compilerDriver with a regression driver executable.",
-    )
-    if (!Files.isExecutable(executable.toPath())) throw GradleException("Compiler compatibility driver is not executable: $executable")
+    val executable = driver.orNull?.asFile
+    if (executable != null && !Files.isExecutable(executable.toPath())) throw GradleException("Compiler compatibility driver is not executable: $executable")
+    val selectedPlatforms = platforms.getOrElse(emptyList())
+    if (executable == null && selectedPlatforms.any { it != "jvm" }) {
+      throw GradleException("The default compiler compatibility runner supports JVM tests only. Configure compilerDriver for other platforms.")
+    }
     val report = CompilerCompatibility(driver = CompilerCompatibilityDriver { version ->
+      if (executable == null) {
+        return@CompilerCompatibilityDriver runDefaultCompilerTest(
+          buildRoot.get().asFile, wrapperRoot.get().asFile, testTask.get(), version,
+          commandLineProperties.get().mapKeys { "ORG_GRADLE_PROJECT_${it.key}" } + driverEnvironment.get(), logger::lifecycle,
+        )
+      }
       val args = mutableListOf(executable.absolutePath, "--kotlin-version", version)
       platforms.getOrElse(emptyList()).takeIf { it.isNotEmpty() }?.let { args.addAll(listOf("--platform", it.joinToString(","))) }
       val builder = ProcessBuilder(args).directory(executable.parentFile).redirectErrorStream(true)
@@ -300,7 +319,7 @@ public abstract class CompilerCompatibilityTask : DefaultTask() {
       CompatibilityResult(checks)
     }).run(selectors)
     report.selections.forEach { logger.lifecycle("Kotlin selector ${it.selector} -> ${it.version}") }
-    report.entries.forEach { logger.lifecycle("Kotlin ${it.version}: ${it.result.checks}") }
+    report.entries.forEach { logger.lifecycle("Kotlin ${it.version}: ${it.result.checks}${it.result.detail?.let { detail -> " — $detail" }.orEmpty()}") }
     val output = reportFile.get().asFile.toPath()
     Files.createDirectories(output.parent)
     Files.writeString(output, JsonOutput.prettyPrint(JsonOutput.toJson(mapOf(
