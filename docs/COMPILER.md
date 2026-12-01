@@ -100,23 +100,39 @@ knapshots {
 
 The FIR and IR options are needed only when your plugin supplies those captures. Each snippet is a separate Kotlin file: its dependencies come from the test runtime classpath, and it needs its own imports when referenced types are in another package. See [compiler and editor details](PLUGIN-TESTING.md) for hosts, version-specific expectations, and bytecode inspection.
 
-If the compiler plugin is published as a single self-contained JAR, a test project can resolve it as a dependency:
+For a self-contained compiler plugin in another module or published to a repository, add it as a dependency:
 
 ```kotlin
-val testedCompiler = configurations.create("testedCompiler")
-
 dependencies {
-  testedCompiler("example:example-compiler:1.0.0") { isTransitive = false }
+  knapshotsCompilerPlugin(project(":compiler"))
+  // Or: knapshotsCompilerPlugin("example:example-compiler:1.0.0")
 }
+```
 
+Knapshots builds a project dependency when needed and loads its compiler JAR. The configuration resolves one non-transitive JAR, so use a self-contained compiler plugin and add its annotations or runtime library to the test classpath. When you also explicitly set `compilerPlugin.artifact`, that explicit artifact takes precedence. The plugin ID and capture options are needed when requesting that plugin's FIR or IR captures.
+
+### Configure compiler-plugin options
+
+Set a plugin ID and any options that should apply to every assertion:
+
+```kotlin
 knapshots {
   compilerPlugin {
-    artifact.set(layout.file(provider { testedCompiler.singleFile }))
+    id.set("example.compiler")
+    option("feature", "enabled")
   }
 }
 ```
 
-Use the plugin's actual coordinate and include its annotation or runtime dependencies on the test classpath. The single-file example assumes the compiler JAR includes any dependencies it needs. The plugin ID and capture options are needed when requesting that plugin's FIR or IR captures.
+For an individual test, `pluginOptions` adds options or overrides the project defaults:
+
+```kotlin
+assertCompiler(source, pluginOptions = mapOf("feature" to "disabled")) {
+  succeeds()
+}
+```
+
+Options are passed to the default compiler host using the configured plugin ID. A custom `CompilerHostProvider` controls its own options. Each option name currently has one value; options that require multiple occurrences need a custom host. FIR and IR capture options are configured separately and cannot be supplied again as ordinary plugin options while capturing those phases.
 
 ### Choose the Kotlin compiler version
 

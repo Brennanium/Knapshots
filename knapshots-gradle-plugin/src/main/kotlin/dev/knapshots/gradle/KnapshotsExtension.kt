@@ -10,6 +10,7 @@ import org.gradle.api.file.FileCollection
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Input
@@ -43,6 +44,9 @@ public abstract class CompilerPluginConfiguration {
   public abstract val artifact: RegularFileProperty
   public abstract val firOption: Property<String>
   public abstract val irOption: Property<String>
+  /** Default options passed to the configured compiler plugin. */
+  public abstract val options: MapProperty<String, String>
+  public fun option(name: String, value: String) { options.put(name, value) }
   /** Kotlin compiler version used by compiler assertions; defaults to the applied Kotlin plugin. */
   public abstract val kotlinVersion: Property<String>
 }
@@ -136,6 +140,7 @@ internal class EditorProjectArguments(
     "record" to config.recording.map { it.name.lowercase(java.util.Locale.ROOT) },
     "recordVersion" to config.recordCompilerVersion.map { it.toString() },
   )
+  @get:Input val compilerOptions = config.compilerPlugin.options
   @get:Internal val kspValues = mapOf(
     "record" to config.recording.map { it.name.lowercase(java.util.Locale.ROOT) },
     "recordVersion" to config.recordCompilerVersion.map { it.toString() },
@@ -143,7 +148,11 @@ internal class EditorProjectArguments(
     "kotlinVersion" to config.kotlinVersion,
   )
   @get:Input val configurationArguments: List<String> get() =
-    arguments("editor", editorValues) + arguments("compiler", compilerValues) + arguments("ksp", kspValues)
+    arguments("editor", editorValues) + arguments("compiler", compilerValues) + arguments("ksp", kspValues) +
+      compilerOptions.getOrElse(emptyMap()).toSortedMap().map { (name, value) ->
+        require(name.isNotBlank() && '=' !in name && name.none(Char::isWhitespace)) { "Invalid compiler plugin option name '$name'." }
+        "-Dknapshots.compiler.pluginOption.$name=$value"
+      }
 
   private fun arguments(prefix: String, values: Map<String, org.gradle.api.provider.Provider<String>>): List<String> =
     values.mapNotNull { (key, provider) -> provider.orNull?.let { "-Dknapshots.$prefix.$key=$it" } }

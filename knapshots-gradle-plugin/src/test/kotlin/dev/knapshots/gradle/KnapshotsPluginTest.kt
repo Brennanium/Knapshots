@@ -129,4 +129,46 @@ class KnapshotsPluginTest {
     check("multiplatform", "", "2.4.20")
   }
 
+  @Test fun `compiler dependency overrides discovery and explicit artifacts win`(@TempDir dir: Path) {
+    Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"")
+    val service = dir.resolve("src/main/resources/META-INF/services/org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar")
+    Files.createDirectories(service.parent)
+    Files.writeString(service, "example.Registrar\n")
+    listOf("first.jar", "second.jar", "chosen.jar").forEach { Files.writeString(dir.resolve(it), "fixture") }
+    fun build(dependencies: String, selected: String, expected: String?, failure: Boolean = false) {
+      Files.writeString(dir.resolve("build.gradle.kts"), """
+        plugins { java; id("io.github.brennanium.knapshots") }
+        dependencies { $dependencies }
+        knapshots { $selected }
+        tasks.register("inspect") { doLast {
+          val artifact = project.extensions.getByType<dev.knapshots.gradle.KnapshotsExtension>().compilerPlugin.artifact.get().asFile
+          println("COMPILER_ARTIFACT=" + artifact.name)
+        } }
+      """.trimIndent())
+      val runner = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath().withArguments("inspect")
+      val result = if (failure) runner.buildAndFail() else runner.build()
+      if (expected != null) assertContains(result.output, expected)
+    }
+    build("add(\"knapshotsCompilerPlugin\", files(\"first.jar\"))", "", "COMPILER_ARTIFACT=first.jar")
+    val multiple = "add(\"knapshotsCompilerPlugin\", files(\"first.jar\", \"second.jar\"))"
+    build(multiple, "", "knapshotsCompilerPlugin must resolve to exactly one compiler plugin JAR; found 2", failure = true)
+    build(multiple, "compilerPlugin.artifact.set(layout.projectDirectory.file(\"chosen.jar\"))", "COMPILER_ARTIFACT=chosen.jar")
+  }
+
+  @Test fun `compiler plugin options reach the test process`(@TempDir dir: Path) {
+    Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"")
+    Files.writeString(dir.resolve("build.gradle.kts"), """
+      plugins { java; id("io.github.brennanium.knapshots") }
+      knapshots {
+        automaticallyAddDependencies.set(false)
+        compilerPlugin { id.set("example.compiler"); option("diagnostic", "value = with spaces") }
+      }
+      tasks.register("inspect") { doLast {
+        val args = tasks.named<Test>("test").get().jvmArgumentProviders.flatMap { it.asArguments() }
+        check("-Dknapshots.compiler.pluginOption.diagnostic=value = with spaces" in args)
+      } }
+    """.trimIndent())
+    GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath().withArguments("inspect").build()
+  }
+
 }

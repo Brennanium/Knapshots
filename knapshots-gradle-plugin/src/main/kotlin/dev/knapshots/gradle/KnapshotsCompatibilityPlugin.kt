@@ -67,7 +67,14 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
         dependencies.add(project.dependencies.create("io.github.brennanium:knapshots-compiler:${versionProperties.getProperty("version")}"))
       }
     }
+    val compilerPluginDependency = project.configurations.create("knapshotsCompilerPlugin") {
+      it.isCanBeConsumed = false
+      it.isCanBeResolved = true
+      it.isTransitive = false
+      it.description = "The self-contained compiler plugin JAR used by Knapshots assertions."
+    }
     val editorProject = project.extensions.create("knapshots", KnapshotsExtension::class.java)
+    editorProject.compilerPlugin.options.convention(emptyMap())
     val recordingOverride = project.providers.gradleProperty("knapshots.recording").map { value ->
       try { SnapshotRecording.valueOf(value.uppercase(java.util.Locale.ROOT)) }
       catch (error: IllegalArgumentException) {
@@ -109,6 +116,17 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       ).asFile
       if (compilerService.isFile && project.tasks.findByName("jar") is Jar) {
         editorProject.compilerPlugin.artifact.convention(project.tasks.named("jar", Jar::class.java).flatMap { it.archiveFile })
+      }
+      // A dependency explicitly selected by the consumer takes precedence over discovery.
+      // The elements provider carries project-artifact build dependencies to the test task.
+      if (compilerPluginDependency.allDependencies.isNotEmpty()) {
+        val artifact = compilerPluginDependency.elements.map { files ->
+          require(files.size == 1) {
+            "knapshotsCompilerPlugin must resolve to exactly one compiler plugin JAR; found ${files.size}."
+          }
+          files.single().asFile
+        }
+        editorProject.compilerPlugin.artifact.convention(project.layout.file(artifact))
       }
       // A standard service descriptor is unambiguous evidence that this project builds a KSP
       // processor. Prefer an explicit selection if the user already configured one.

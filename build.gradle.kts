@@ -156,8 +156,10 @@ tasks.register<Exec>("verifyPublishedCompilerVersionOverride") {
   group = "verification"
   description = "Runs published compiler assertions with Kotlin 2.4.20."
   dependsOn(publicModules.map { ":$it:publishAllPublicationsToConsumerVerificationRepository" })
+  dependsOn(":knapshots-test-compiler-plugin:jar")
   mustRunAfter("verifyPublishedConsumer")
   environment("KNAPSHOTS_REPOSITORY", layout.buildDirectory.dir("consumer-repository").get().asFile.absolutePath)
+  environment("KNAPSHOTS_FIXTURE_COMPILER", project(":knapshots-test-compiler-plugin").layout.buildDirectory.file("libs/knapshots-test-compiler-plugin-${project.version}.jar").get().asFile.absolutePath)
   val wrapper = if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "./gradlew"
   workingDir = rootDir
   commandLine(wrapper, "-p", "ci/published-consumer", ":compiler:test", "-PknapshotsVersion=${project.version}", "-Pknapshots.compilerVersionUnderTest=2.4.20", "--no-daemon")
