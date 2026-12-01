@@ -85,20 +85,7 @@ Import `CompilerSource` from `dev.knapshots.testing.compiler`. Specify `fileName
 
 ## Configure the plugin under test
 
-Apply the Knapshots Gradle plugin as shown in [Getting started](GETTING-STARTED.md). Compiler assertions are included by default. If the project declares a standard `CompilerPluginRegistrar` service in `src/main/resources/META-INF/services`, Knapshots can discover its JAR. Otherwise, configure the artifact:
-
-```kotlin
-knapshots {
-  compilerPlugin {
-    artifact.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
-    id.set("example.compiler-plugin")
-    firOption.set("firSnapshot")
-    irOption.set("irSnapshot")
-  }
-}
-```
-
-The FIR and IR options are needed only when your plugin supplies those captures. Each snippet is a separate Kotlin file: its dependencies come from the test runtime classpath, and it needs its own imports when referenced types are in another package. See [compiler and editor details](PLUGIN-TESTING.md) for hosts, version-specific expectations, and bytecode inspection.
+Apply the Knapshots Gradle plugin as shown in [Getting started](GETTING-STARTED.md). Compiler assertions are included by default. If the project declares a standard `CompilerPluginRegistrar` service in `src/main/resources/META-INF/services`, Knapshots can discover its JAR without additional configuration.
 
 For a self-contained compiler plugin in another module or published to a repository, add it as a dependency:
 
@@ -109,7 +96,35 @@ dependencies {
 }
 ```
 
-Knapshots builds a project dependency when needed and loads its compiler JAR. The configuration resolves one non-transitive JAR, so use a self-contained compiler plugin and add its annotations or runtime library to the test classpath. When you also explicitly set `compilerPlugin.artifact`, that explicit artifact takes precedence. The plugin ID and capture options are needed when requesting that plugin's FIR or IR captures.
+Knapshots builds a project dependency when needed and loads its compiler JAR. The configuration resolves one non-transitive JAR, so use a self-contained compiler plugin and add its annotations or runtime library to the test classpath. Each snippet is a separate Kotlin file and needs its own imports when referenced types are in another package.
+
+If the artifact cannot be discovered or resolved as a single dependency, specify its file explicitly:
+
+```kotlin
+knapshots {
+  compilerPlugin {
+    artifact.set(tasks.named<Jar>("jar").flatMap { it.archiveFile })
+  }
+}
+```
+
+An explicit artifact takes precedence over `knapshotsCompilerPlugin`. Some projects publish multiple compiler variants and need an explicit artifact or variant selection.
+
+### Capture FIR or IR
+
+If the plugin supplies options for capturing compiler output, configure them and the plugin's ID:
+
+```kotlin
+knapshots {
+  compilerPlugin {
+    id.set("example.compiler-plugin")
+    firOption.set("firSnapshot")
+    irOption.set("irSnapshot")
+  }
+}
+```
+
+These options are only needed for plugins that provide those captures. See [compiler and editor details](PLUGIN-TESTING.md) for hosts, version-specific expectations, and bytecode inspection.
 
 ### Configure compiler-plugin options
 
