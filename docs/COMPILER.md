@@ -100,6 +100,38 @@ knapshots {
 
 The FIR and IR options are needed only when your plugin supplies those captures. Each snippet is a separate Kotlin file: its dependencies come from the test runtime classpath, and it needs its own imports when referenced types are in another package. See [compiler and editor details](PLUGIN-TESTING.md) for hosts, version-specific expectations, and bytecode inspection.
 
+If the compiler plugin is published as a single self-contained JAR, a test project can resolve it as a dependency:
+
+```kotlin
+val testedCompiler = configurations.create("testedCompiler")
+
+dependencies {
+  testedCompiler("example:example-compiler:1.0.0") { isTransitive = false }
+}
+
+knapshots {
+  compilerPlugin {
+    artifact.set(layout.file(provider { testedCompiler.singleFile }))
+  }
+}
+```
+
+Use the plugin's actual coordinate and include its annotation or runtime dependencies on the test classpath. The single-file example assumes the compiler JAR includes any dependencies it needs. The plugin ID and capture options are needed when requesting that plugin's FIR or IR captures.
+
+### Choose the Kotlin compiler version
+
+When a Kotlin JVM or Multiplatform plugin is applied, Knapshots selects the same Kotlin compiler version for compiler assertions. To test a different version, configure it explicitly:
+
+```kotlin
+knapshots {
+  compilerPlugin {
+    kotlinVersion.set("2.4.20")
+  }
+}
+```
+
+Knapshots constrains the test runtime's `kotlin-compiler-embeddable` dependency to that version. If dependency resolution or a custom host loads a different compiler, the default assertion reports the mismatch rather than silently testing the wrong version. The version in an assertion failure and in version-specific expectations is the compiler that actually ran. When no Kotlin Gradle plugin is present, the embedded compiler supplied by Knapshots is used unless a version is set explicitly. Selecting a compiler version does not guarantee that the plugin under test supports it.
+
 A successful compiler test doesn't establish what an IDE displays. To test resolution and diagnostics in an editor, continue with [testing editor behavior](EDITOR.md).
 
 See the [API reference](api/index.md) for the complete declarations.

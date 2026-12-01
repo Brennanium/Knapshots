@@ -45,7 +45,13 @@ public fun assertCompiler(
   location: InlineSnapshotLocation? = null,
   block: CompilerExpectations.() -> Unit = {},
 ) {
-  assertCompiler(source, KotlinCompilerVersion.VERSION, configuredCompiler(), fileName = fileName,
+  val actualVersion = KotlinCompilerVersion.VERSION
+  val selectedVersion = System.getProperty("knapshots.compiler.kotlinVersion")
+  check(selectedVersion == null || selectedVersion == actualVersion) {
+    "Knapshots selected Kotlin $selectedVersion, but the test runtime loaded Kotlin $actualVersion. " +
+      "Align kotlin-compiler-embeddable on the test runtime classpath or change compilerPlugin.kotlinVersion."
+  }
+  assertCompiler(source, actualVersion, configuredCompiler(), fileName = fileName,
     record = record, recordVersion = recordVersion, location = location, additionalSources = additionalSources, block = block)
 }
 

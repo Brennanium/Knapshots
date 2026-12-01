@@ -377,7 +377,7 @@ public class CompilerExpectations internal constructor(
       implicit["__diagnosticsBlock"] = renderCompilerDiagnostics(sources, result.diagnostics)
       updates += InlineSnapshotUpdate(checkNotNull(autoTarget), "assertCompiler", implicit, autoOriginal)
     }
-    if (failures.isNotEmpty()) throw AssertionError(failures.joinToString("\n", prefix = "Compiler assertions failed:\n"))
+    if (failures.isNotEmpty()) throw AssertionError(failures.joinToString("\n", prefix = "Compiler assertions failed (Kotlin $compilerVersion):\n"))
     if (updates.isNotEmpty()) {
       try {
         if (updates.size == 1) {

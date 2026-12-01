@@ -90,7 +90,10 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
         ?.findVersion("kotlin")?.orElse(null)?.requiredVersion?.takeIf(String::isNotBlank)
         ?.let { editorProject.kotlinVersion.convention(it) }
       // The applied Kotlin plugin is authoritative even when no version catalog is present.
-      kotlinGradlePluginVersion(project)?.let { editorProject.kotlinVersion.convention(it) }
+      kotlinGradlePluginVersion(project)?.let {
+        editorProject.kotlinVersion.convention(it)
+        editorProject.compilerPlugin.kotlinVersion.convention(it)
+      }
       project.extensions.findByType(VersionCatalogsExtension::class.java)?.find("libs")?.orElse(null)
         ?.findVersion("ksp")?.orElse(null)?.requiredVersion?.takeIf(String::isNotBlank)
         ?.let { editorProject.ksp.version.convention(it) }
@@ -282,7 +285,8 @@ public abstract class CompilerCompatibilityTask : DefaultTask() {
 
 /** Read the actual applied Kotlin plugin version without requiring a version catalog. */
 internal fun kotlinGradlePluginVersion(project: Project): String? {
-  val plugin = project.plugins.findPlugin("org.jetbrains.kotlin.jvm") ?: return null
+  val plugin = project.plugins.findPlugin("org.jetbrains.kotlin.jvm")
+    ?: project.plugins.findPlugin("org.jetbrains.kotlin.multiplatform") ?: return null
   return try {
     val wrapper = Class.forName("org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapperKt", false, plugin.javaClass.classLoader)
     (wrapper.getMethod("getKotlinPluginVersion", Project::class.java).invoke(null, project) as? String)?.takeIf(String::isNotBlank)

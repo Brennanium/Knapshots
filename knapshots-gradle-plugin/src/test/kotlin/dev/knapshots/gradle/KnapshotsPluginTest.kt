@@ -108,4 +108,25 @@ class KnapshotsPluginTest {
     check("jvm(); jvm(\"desktop\")", "names.isEmpty()")
   }
 
+  @Test fun `compiler version follows applied Kotlin and permits an explicit override`(@TempDir dir: Path) {
+    Files.writeString(dir.resolve("settings.gradle.kts"), "pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }; rootProject.name = \"consumer\"")
+    fun check(plugin: String, setup: String, expected: String) {
+      Files.writeString(dir.resolve("build.gradle.kts"), """
+        plugins { kotlin("$plugin") version "2.4.20"; id("io.github.brennanium.knapshots") }
+        ${if (plugin == "multiplatform") "kotlin { jvm() }" else ""}
+        knapshots { compiler(); $setup }
+        tasks.register("inspect") { doLast {
+          val name = if ("$plugin" == "multiplatform") "jvmTestRuntimeOnly" else "testRuntimeOnly"
+          val constraints = configurations.getByName(name).dependencyConstraints
+          val selected = constraints.single { it.group == "org.jetbrains.kotlin" && it.name == "kotlin-compiler-embeddable" }
+          check(selected.versionConstraint.strictVersion == "$expected") { selected.versionConstraint.toString() }
+        } }
+      """.trimIndent())
+      GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath().withArguments("inspect").build()
+    }
+    check("jvm", "", "2.4.20")
+    check("jvm", "compilerPlugin.kotlinVersion.set(\"2.4.21\")", "2.4.21")
+    check("multiplatform", "", "2.4.20")
+  }
+
 }

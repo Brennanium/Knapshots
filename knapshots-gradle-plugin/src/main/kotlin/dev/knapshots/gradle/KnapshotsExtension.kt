@@ -43,6 +43,8 @@ public abstract class CompilerPluginConfiguration {
   public abstract val artifact: RegularFileProperty
   public abstract val firOption: Property<String>
   public abstract val irOption: Property<String>
+  /** Kotlin compiler version used by compiler assertions; defaults to the applied Kotlin plugin. */
+  public abstract val kotlinVersion: Property<String>
 }
 
 /** The processor under test and the KSP version used by temporary test projects. */
@@ -127,6 +129,7 @@ internal class EditorProjectArguments(
   val compilerPluginFile = config.compilerPlugin.artifact
   @get:Internal val compilerValues = mapOf(
     "pluginJar" to config.compilerPlugin.artifact.map { it.asFile.absolutePath },
+    "kotlinVersion" to config.compilerPlugin.kotlinVersion,
     "pluginId" to config.compilerPlugin.id,
     "firOption" to config.compilerPlugin.firOption,
     "irOption" to config.compilerPlugin.irOption,

@@ -32,7 +32,15 @@ public class KnapshotsPlugin : Plugin<Project> {
       for ((implementation, runtime) in targets) {
         add(implementation, "knapshots-junit")
         if ("snapshots" in selected) add(implementation, "knapshots-snapshots")
-        if ("compiler" in selected) add(implementation, "knapshots-compiler")
+        if ("compiler" in selected) {
+          add(implementation, "knapshots-compiler")
+          config.compilerPlugin.kotlinVersion.orNull?.let { compilerVersion ->
+            project.dependencies.constraints.add(runtime, "org.jetbrains.kotlin:kotlin-compiler-embeddable:$compilerVersion") {
+              it.version { version -> version.strictly(compilerVersion) }
+              it.because("Knapshots compiler assertions must use the selected Kotlin compiler version")
+            }
+          }
+        }
         if ("ksp" in selected) {
           add(implementation, "knapshots-ksp")
           project.dependencies.add(runtime, project.dependencies.gradleTestKit())
