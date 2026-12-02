@@ -47,8 +47,9 @@
       }
       wrapper.append(button, list);
       if (header) {
-        const title = header.querySelector('.md-header__title');
-        header.insertBefore(wrapper, title ? title.nextSibling : header.querySelector('.md-header__source'));
+        const topic = header.querySelector('.md-header__title .md-header__topic');
+        if (topic) topic.append(wrapper);
+        else header.insertBefore(wrapper, header.querySelector('.md-header__source'));
       } else {
         const version = document.querySelector('#library-version');
         if (version) { version.hidden = true; version.after(wrapper); }

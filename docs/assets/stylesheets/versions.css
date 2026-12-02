@@ -1,17 +1,20 @@
 /* Match the compact version control to the header rather than presenting a form field. */
+.md-header__title .md-header__topic:has(.knapshots-version) { display: flex; align-items: center; }
 .knapshots-version {
   position: relative;
   display: inline-flex;
   align-items: center;
-  margin: 0 auto 0 .2rem;
+  margin: 0 0 0 1.4rem;
   color: inherit;
-  font-size: .72rem;
+  font-size: .8rem;
+  font-weight: 400;
+  line-height: 1.4;
   white-space: nowrap;
 }
 .knapshots-version__current::after {
   content: "";
   position: absolute;
-  right: .45rem;
+  right: .15rem;
   top: 50%;
   width: .28rem;
   height: .28rem;
@@ -23,7 +26,7 @@
 .knapshots-version__current {
   position: relative;
   max-width: 7rem;
-  padding: .3rem 1.15rem .3rem .35rem;
+  padding: .2rem 1rem .2rem 0;
   border: 0;
   border-radius: .3rem;
   background: transparent;
@@ -31,7 +34,7 @@
   font: inherit;
   cursor: pointer;
 }
-.knapshots-version__current:hover { background: var(--md-default-fg-color--lightest); }
+.knapshots-version__current:hover { opacity: .7; }
 .knapshots-version__current:focus-visible, .knapshots-version__link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .knapshots-version__list {
   position: absolute;
@@ -60,6 +63,6 @@
 html.theme-dark #navigation-wrapper .knapshots-version__list { color: #e2e4e9; background: #20242c; }
 #navigation-wrapper .knapshots-version__current:hover, #navigation-wrapper .knapshots-version__link:hover { background: rgba(128, 128, 128, .15); }
 @media screen and (max-width: 44.984375em) {
-  .knapshots-version { margin-left: 0; }
+  .knapshots-version { margin-left: .8rem; }
   .knapshots-version__current { max-width: 5.5rem; }
 }
