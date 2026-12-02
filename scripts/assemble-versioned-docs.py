@@ -16,8 +16,9 @@ def assemble(site: Path) -> None:
     if not (site / 'index.html').is_file():
         raise ValueError('The main documentation site is missing')
     script = site / 'assets/javascripts/versions.js'
-    if not script.is_file():
-        raise ValueError('The version selector script is missing')
+    stylesheet = site / 'assets/stylesheets/versions.css'
+    if not script.is_file() or not stylesheet.is_file():
+        raise ValueError('The version selector assets are missing')
     releases = []
     for path in site.iterdir():
         match = VERSION.fullmatch(path.name)
@@ -41,7 +42,8 @@ def assemble(site: Path) -> None:
             if '</body>' not in contents:
                 raise ValueError(f'Missing HTML body in {page}')
             src = html.escape(Path(os.path.relpath(script, page.parent)).as_posix(), quote=True)
-            style = '<style data-knapshots-versions>.knapshots-version{margin:0 1rem}.knapshots-version select{color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:4px;max-width:9rem}.knapshots-version option{color:#222;background:#fff}</style>'
+            css = html.escape(Path(os.path.relpath(stylesheet, page.parent)).as_posix(), quote=True)
+            style = f'<link {MARKER} rel="stylesheet" href="{css}">'
             tag = f'<script {MARKER} defer src="{src}"></script>'
             page.write_text(contents.replace('</body>', style + tag + '</body>', 1), encoding='utf-8')
 

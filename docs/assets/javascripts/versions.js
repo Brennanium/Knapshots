@@ -13,34 +13,56 @@
       const header = document.querySelector('.md-header__inner');
       const api = document.querySelector('#navigation-wrapper .navigation-controls');
       const target = header || api;
-      if (!target) return;
-      const label = document.createElement('label');
-      label.className = 'knapshots-version';
-      const select = document.createElement('select');
-      select.setAttribute('aria-label', 'Documentation version');
+      if (!target || document.querySelector('.knapshots-version')) return;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'knapshots-version';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'knapshots-version__current';
+      button.setAttribute('aria-label', 'Select documentation version');
+      button.setAttribute('aria-expanded', 'false');
+      button.textContent = current.label;
+      const list = document.createElement('ul');
+      list.className = 'knapshots-version__list';
+      list.hidden = true;
       for (const version of versions) {
-        const option = document.createElement('option');
-        option.value = version.path;
-        option.textContent = version.label;
-        option.selected = version.path === current.path;
-        select.append(option);
-      }
-      select.addEventListener('change', async () => {
-        const versionRoot = new URL(select.value, root);
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        const versionRoot = new URL(version.path, root);
         const destination = new URL(page + location.search + location.hash, versionRoot);
-        try {
-          const response = await fetch(destination, { method: 'HEAD' });
-          location.assign(response.ok ? destination.href : versionRoot.href);
-        } catch (_) { location.assign(versionRoot.href); }
-      });
-      label.append(select);
+        link.className = 'knapshots-version__link';
+        link.href = destination.href;
+        link.textContent = version.label;
+        if (version.path === current.path) link.setAttribute('aria-current', 'page');
+        link.addEventListener('click', async event => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          try {
+            const response = await fetch(destination, { method: 'HEAD' });
+            location.assign(response.ok ? destination.href : versionRoot.href);
+          } catch (_) { location.assign(versionRoot.href); }
+        });
+        item.append(link);
+        list.append(item);
+      }
+      wrapper.append(button, list);
       if (header) {
         const title = header.querySelector('.md-header__title');
-        header.insertBefore(label, title ? title.nextSibling : null);
+        header.insertBefore(wrapper, title ? title.nextSibling : header.querySelector('.md-header__source'));
       } else {
         const version = document.querySelector('#library-version');
-        if (version) { version.hidden = true; version.after(label); }
-        else target.prepend(label);
+        if (version) { version.hidden = true; version.after(wrapper); }
+        else target.prepend(wrapper);
       }
+      const setOpen = open => {
+        list.hidden = !open;
+        button.setAttribute('aria-expanded', String(open));
+      };
+      button.addEventListener('click', () => setOpen(list.hidden));
+      wrapper.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !list.hidden) { setOpen(false); button.focus(); }
+      });
+      document.addEventListener('click', event => { if (!wrapper.contains(event.target)) setOpen(false); });
+      wrapper.addEventListener('focusout', event => { if (!wrapper.contains(event.relatedTarget)) setOpen(false); });
     }).catch(() => {});
 })();

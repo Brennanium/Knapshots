@@ -1,0 +1,65 @@
+/* Match the compact version control to the header rather than presenting a form field. */
+.knapshots-version {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 auto 0 .2rem;
+  color: inherit;
+  font-size: .72rem;
+  white-space: nowrap;
+}
+.knapshots-version__current::after {
+  content: "";
+  position: absolute;
+  right: .45rem;
+  top: 50%;
+  width: .28rem;
+  height: .28rem;
+  border-right: .08rem solid currentColor;
+  border-bottom: .08rem solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+.knapshots-version__current {
+  position: relative;
+  max-width: 7rem;
+  padding: .3rem 1.15rem .3rem .35rem;
+  border: 0;
+  border-radius: .3rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.knapshots-version__current:hover { background: var(--md-default-fg-color--lightest); }
+.knapshots-version__current:focus-visible, .knapshots-version__link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.knapshots-version__list {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  min-width: 7rem;
+  max-height: 12rem;
+  margin: .2rem 0 0;
+  padding: .25rem 0;
+  overflow-y: auto;
+  list-style: none;
+  color: var(--md-default-fg-color);
+  background: var(--md-default-bg-color);
+  border-radius: .25rem;
+  box-shadow: var(--md-shadow-z2);
+}
+.knapshots-version__list[hidden] { display: none; }
+.knapshots-version__link { display: block; padding: .4rem .8rem; color: inherit; white-space: nowrap; }
+.knapshots-version__link:hover, .knapshots-version__link:focus-visible { color: var(--md-accent-fg-color); background: var(--md-default-fg-color--lightest); }
+.knapshots-version__link[aria-current] { font-weight: 700; }
+
+.library-version[hidden] { display: none !important; }
+#navigation-wrapper .knapshots-version { margin: 0 .35rem; font-size: .8rem; }
+#navigation-wrapper .knapshots-version__list { color: #20232a; background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, .2); }
+html.theme-dark #navigation-wrapper .knapshots-version__list { color: #e2e4e9; background: #20242c; }
+#navigation-wrapper .knapshots-version__current:hover, #navigation-wrapper .knapshots-version__link:hover { background: rgba(128, 128, 128, .15); }
+@media screen and (max-width: 44.984375em) {
+  .knapshots-version { margin-left: 0; }
+  .knapshots-version__current { max-width: 5.5rem; }
+}
