@@ -75,7 +75,15 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       it.isTransitive = false
       it.description = "The self-contained compiler plugin JAR used by Knapshots assertions."
     }
+    val processorDependency = project.configurations.create("_knapshotsKspProcessor") {
+      it.isCanBeConsumed = false
+      it.isCanBeResolved = true
+      it.description = "The KSP processor and its runtime dependencies used by Knapshots assertions."
+    }
     val editorProject = project.extensions.create("knapshots", KnapshotsExtension::class.java)
+    editorProject.ksp.addImplementation = { notation ->
+      project.dependencies.add(processorDependency.name, notation)
+    }
     editorProject.compilerPlugin.addImplementation = { notation ->
       project.dependencies.add(compilerPluginDependency.name, notation)
     }
@@ -122,9 +130,7 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
       if (ownService && project.tasks.findByName("jar") is Jar) {
         editorProject.compilerPlugin.artifact.convention(project.tasks.named("jar", Jar::class.java).flatMap { it.archiveFile })
       } else if (compilerPluginDependency.allDependencies.isEmpty()) {
-        val candidates = project.rootProject.allprojects.filter { candidate ->
-          candidate != project && candidate.layout.projectDirectory.file(servicePath).asFile.isFile
-        }.map { it.path }.sorted()
+        val candidates = registeredServiceProjects(project, servicePath)
         if (candidates.size == 1) {
           project.dependencies.add(compilerPluginDependency.name, project.dependencies.project(mapOf("path" to candidates.single())))
         } else if (candidates.size > 1) {
@@ -142,21 +148,44 @@ public class KnapshotsCompatibilityPlugin : Plugin<Project> {
         }
         editorProject.compilerPlugin.artifact.convention(project.layout.file(artifact))
       }
-      // A standard service descriptor is unambiguous evidence that this project builds a KSP
-      // processor. Prefer an explicit selection if the user already configured one.
-      if (editorProject.ksp.processorClasspath.from.isEmpty()) {
-        val candidates = project.tasks.withType(Test::class.java).mapNotNull { task ->
-          val prefix = if (task.name == "test") "" else task.name.removeSuffix("Test").takeIf { it != task.name } ?: return@mapNotNull null
-          val jarName = if (prefix.isEmpty()) "jar" else "${prefix}Jar"
-          val runtimeName = if (prefix.isEmpty()) "runtimeClasspath" else "${prefix}RuntimeClasspath"
-          Triple(jarName, runtimeName, prefix).takeIf { project.tasks.findByName(jarName) is Jar }
-        }.distinct()
-        candidates.singleOrNull()?.let { (jarName, runtimeName, prefix) ->
+      // Explicit processor classpaths take precedence, followed by a declared implementation.
+      // The current project's JVM processor is preferred; otherwise discover a single registered
+      // JVM processor in this build. Project dependencies preserve runtime transitive dependencies.
+      val kspSelected = editorProject.selectedFeatures.isEmpty() || "ksp" in editorProject.selectedFeatures ||
+        project.configurations.filter { it.name.endsWith("RuntimeClasspath") }.any { configuration ->
+          configuration.allDependencies.any { it.group == "io.github.brennanium" && it.name == "knapshots-ksp" }
+        }
+      if (kspSelected && editorProject.ksp.processorClasspath.from.isEmpty()) {
+        if (processorDependency.allDependencies.isNotEmpty()) {
+          editorProject.ksp.processorClasspath.from(processorDependency)
+        } else {
+          val candidates = project.tasks.withType(Test::class.java).mapNotNull { task ->
+            val prefix = if (task.name == "test") "" else task.name.removeSuffix("Test").takeIf { it != task.name } ?: return@mapNotNull null
+            val jarName = if (prefix.isEmpty()) "jar" else "${prefix}Jar"
+            val runtimeName = if (prefix.isEmpty()) "runtimeClasspath" else "${prefix}RuntimeClasspath"
+            Triple(jarName, runtimeName, prefix).takeIf { project.tasks.findByName(jarName) is Jar }
+          }.distinct()
           val service = "META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider"
-          val resourceDirs = listOf("src/main/resources", "src/${prefix}Main/resources")
-          if (resourceDirs.any { dir -> project.layout.projectDirectory.file("$dir/$service").asFile.isFile }) {
-            editorProject.ksp.processorClasspath.from(project.tasks.named(jarName))
-            project.configurations.findByName(runtimeName)?.let { editorProject.ksp.processorClasspath.from(it) }
+          val own = candidates.singleOrNull()?.takeIf { (_, _, prefix) ->
+            listOf("src/main/resources", "src/${prefix}Main/resources").any { dir ->
+              project.layout.projectDirectory.file("$dir/$service").asFile.isFile
+            }
+          }
+          if (own != null) {
+            editorProject.ksp.processorClasspath.from(project.tasks.named(own.first))
+            project.configurations.findByName(own.second)?.let { editorProject.ksp.processorClasspath.from(it) }
+          } else if (candidates.size <= 1) {
+            val siblings = registeredServiceProjects(project, "src/main/resources/$service")
+            when (siblings.size) {
+              1 -> {
+                project.dependencies.add(processorDependency.name, project.dependencies.project(mapOf("path" to siblings.single())))
+                editorProject.ksp.processorClasspath.from(processorDependency)
+              }
+              in 2..Int.MAX_VALUE -> {
+                val message = "Multiple KSP processors found: ${siblings.joinToString()}. Select one with knapshots { ksp { implementation(project(\":module\")) } }."
+                editorProject.ksp.processorClasspath.from(project.providers.provider<Any> { error(message) })
+              }
+            }
           }
         }
       }
@@ -331,6 +360,12 @@ public abstract class CompilerCompatibilityTask : DefaultTask() {
   }
 }
 
+
+/** Find sibling implementations through their standard JVM service registrations. */
+private fun registeredServiceProjects(project: Project, servicePath: String): List<String> =
+  project.rootProject.allprojects.filter { candidate ->
+    candidate != project && candidate.layout.projectDirectory.file(servicePath).asFile.isFile
+  }.map { it.path }.sorted()
 
 /** Read the actual applied Kotlin plugin version without requiring a version catalog. */
 internal fun kotlinGradlePluginVersion(project: Project): String? {

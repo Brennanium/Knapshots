@@ -56,6 +56,9 @@ public abstract class CompilerPluginConfiguration {
 
 /** The processor under test and the KSP version used by temporary test projects. */
 public abstract class KspConfiguration {
+  internal lateinit var addImplementation: (Any) -> Unit
+  /** Select the processor and its runtime dependencies when discovery is not appropriate. */
+  public fun implementation(notation: Any) { addImplementation(notation) }
   public abstract val version: Property<String>
   public abstract val processorClasspath: ConfigurableFileCollection
 }

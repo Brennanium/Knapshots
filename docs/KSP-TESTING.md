@@ -75,43 +75,22 @@ The exact output depends on the processor and the location information it suppli
 
 If a processor or build reports information that is not available as a structured diagnostic, `outputContains("text")` checks the process output. Prefer `error(...)` or `warning(...)` when the message is available as a diagnostic.
 
-## Run generated code
-
-A snapshot can show what a processor wrote; executing the result checks that the generated code also works with its caller:
-
-```kotlin
-assertKsp(
-  source = """
-    @AddGreeting class Example
-    fun main() { check(ExampleGreeting.greet() == "Hello, Example!") }
-  """,
-  mainClass = "MainKt",
-) {
-  succeeds()
-}
-```
-
-The temporary project compiles the generated source with the input and runs the named entry point. Use the fully qualified class name when the file declares a package. Execution is checked separately from compilation; `executionSucceeds = false` expects the entry point to fail.
-
 ## Supply the processor
 
-The [getting-started setup](GETTING-STARTED.md) includes KSP assertions by default. When the project registers a `SymbolProcessorProvider` through the standard service file, the Gradle plugin can discover its JAR and runtime dependencies, including a single JVM target in a Kotlin Multiplatform project. If there are multiple JVM targets, select the processor classpath explicitly so the target is unambiguous. Each snippet is a separate Kotlin file: its dependencies come from the test runtime classpath, and it needs its own imports when referenced types are in another package.
+The [getting-started setup](GETTING-STARTED.md) includes KSP assertions by default. When the project registers a `SymbolProcessorProvider` through the standard service file, the Gradle plugin can discover its JAR and runtime dependencies. This includes a single JVM target in a Kotlin Multiplatform project. For a project with one JVM test target and no locally registered processor, Knapshots also discovers a single processor registered in another module's `src/main/resources` directory.
 
-If the processor is in another project, provide its artifact and runtime dependencies:
+When several processors are available, or when a processor is supplied as a published dependency, select it explicitly:
 
 ```kotlin
-val processorUnderTest by configurations.creating
-
-dependencies {
-  add(processorUnderTest.name, project(":processor"))
-}
-
 knapshots {
   ksp {
-    processorClasspath.from(processorUnderTest)
+    implementation(project(":processor"))
+    // Or: implementation("com.example:processor:1.0.0")
   }
 }
 ```
+
+Knapshots resolves the processor and its runtime dependencies together, and builds a project dependency before running tests. For unusual classpaths or multiple JVM targets, `processorClasspath.from(...)` remains available as an explicit override. Each snippet is a separate Kotlin file: its dependencies come from the test runtime classpath, and it needs its own imports when referenced types are in another package.
 
 Knapshots takes the KSP version from `libs.versions.ksp` when available; otherwise it uses the version tested with Knapshots. Set `version` inside `ksp { ... }` to override it. The test Kotlin version comes from the applied Kotlin plugin or version catalog when available.
 

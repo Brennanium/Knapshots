@@ -17,6 +17,7 @@ knapshots {
 }
 
 dependencies {
+  implementation(project(":processor-support"))
   compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.12")
   testImplementation("io.github.brennanium:knapshots-compiler-gradle:${knapshotsVersion}")
   testImplementation("io.github.brennanium:knapshots-editor-junit:${knapshotsVersion}")

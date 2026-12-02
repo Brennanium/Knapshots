@@ -6,6 +6,7 @@ import com.google.devtools.ksp.processing.SymbolProcessor
 import com.google.devtools.ksp.processing.SymbolProcessorEnvironment
 import com.google.devtools.ksp.processing.SymbolProcessorProvider
 import com.google.devtools.ksp.symbol.KSAnnotated
+import sample.support.Generation
 
 class ProcessorProvider : SymbolProcessorProvider {
   override fun create(environment: SymbolProcessorEnvironment): SymbolProcessor = object : SymbolProcessor {
@@ -14,7 +15,7 @@ class ProcessorProvider : SymbolProcessorProvider {
       if (!generated) {
         generated = true
         environment.codeGenerator.createNewFile(Dependencies.ALL_FILES, "fixture", "Generated")
-          .bufferedWriter().use { it.write("package fixture\nobject Generated\n") }
+          .bufferedWriter().use { it.write(Generation.source()) }
       }
       return emptyList()
     }

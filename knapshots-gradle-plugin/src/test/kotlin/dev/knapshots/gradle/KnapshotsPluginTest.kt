@@ -183,6 +183,42 @@ class KnapshotsPluginTest {
     assertContains(build("compilerPlugin { implementation(project(\":beta\")) }"), "SELECTED=beta.jar")
   }
 
+  @Test fun `discovers sibling KSP processor and its transitive runtime dependency`(@TempDir dir: Path) {
+    Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"; include(\":tests\", \":first\", \":second\", \":support\")")
+    listOf("tests", "first", "second", "support").forEach { Files.createDirectories(dir.resolve(it)) }
+    Files.writeString(dir.resolve("first/build.gradle.kts"), "plugins { `java-library` }; dependencies { implementation(project(\":support\")) }")
+    listOf("second", "support").forEach { Files.writeString(dir.resolve("$it/build.gradle.kts"), "plugins { `java-library` }") }
+    fun register(name: String) {
+      val service = dir.resolve("$name/src/main/resources/META-INF/services/com.google.devtools.ksp.processing.SymbolProcessorProvider")
+      Files.createDirectories(service.parent)
+      Files.writeString(service, "example.Provider\n")
+    }
+    fun build(override: String = "", failure: Boolean = false): String {
+      Files.writeString(dir.resolve("tests/build.gradle.kts"), """
+        plugins { java; id("io.github.brennanium.knapshots") }
+        knapshots { automaticallyAddDependencies.set(false); $override }
+        val processorFiles = knapshots.ksp.processorClasspath
+        tasks.register("inspect") {
+          val filesToInspect = processorFiles
+          inputs.files(filesToInspect)
+          doLast { println("PROCESSORS=" + filesToInspect.files.map { it.name }.sorted().joinToString(",")) }
+        }
+      """.trimIndent())
+      val runner = GradleRunner.create().withProjectDir(dir.toFile()).withPluginClasspath()
+        .withArguments(":tests:inspect", "--configuration-cache")
+      return (if (failure) runner.buildAndFail() else runner.build()).output
+    }
+    register("first")
+    assertContains(build(), "PROCESSORS=first.jar,support.jar")
+    assertContains(build(), "Configuration cache entry reused")
+    register("second")
+    assertContains(build(failure = true), "Multiple KSP processors found: :first, :second")
+    assertContains(build("ksp { implementation(project(\":second\")) }"), "PROCESSORS=second.jar")
+    assertContains(build("compiler()"), "PROCESSORS=")
+    Files.writeString(dir.resolve("tests/manual.jar"), "fixture")
+    assertContains(build("ksp { processorClasspath.from(files(\"manual.jar\")) }"), "PROCESSORS=manual.jar")
+  }
+
   @Test fun `compiler plugin options reach the test process`(@TempDir dir: Path) {
     Files.writeString(dir.resolve("settings.gradle.kts"), "rootProject.name = \"consumer\"")
     Files.writeString(dir.resolve("build.gradle.kts"), """

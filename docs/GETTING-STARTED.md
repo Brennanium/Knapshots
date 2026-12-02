@@ -44,9 +44,9 @@ By default the plugin adds snapshots, compiler assertions, and KSP assertions to
 import dev.knapshots.testing.snapshot.SnapshotRecording
 
 knapshots {
+  // Select snapshots and compiler assertions; KSP is excluded in this example.
   snapshots()
   compiler()
-  // ksp() can be selected too
   recording.set(SnapshotRecording.NONE)
 }
 ```
