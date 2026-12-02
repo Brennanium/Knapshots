@@ -65,7 +65,12 @@ The plugin adds snapshots, compiler assertions, and KSP assertions to the test c
 
 ## Documentation
 
-Read the [documentation site](https://brennanium.github.io/Knapshots/), or browse the guides in this repository:
+Read the documentation for:
+
+- [main](https://brennanium.github.io/Knapshots/)
+- [0.1.0](https://brennanium.github.io/Knapshots/0.1.0/)
+
+Or browse the guides in this repository:
 
 - [Getting started](docs/GETTING-STARTED.md)
 - [Snapshot testing](docs/SNAPSHOTS.md)

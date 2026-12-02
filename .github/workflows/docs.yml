@@ -2,15 +2,23 @@ name: Documentation
 on:
   push:
     branches: [main]
+    tags: ['[0-9]*.[0-9]*.[0-9]*']
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: knapshots-documentation
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          # Tag builds still publish the latest main site alongside every release.
+          ref: ${{ github.event_name == 'pull_request' && github.sha || 'main' }}
+          fetch-depth: 0
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -20,7 +28,12 @@ jobs:
           python-version: '3.11'
       - uses: gradle/actions/setup-gradle@v4
       - run: python3 -m pip install -r docs/requirements.txt
-      - run: ./gradlew docsBuild
+      - run: python3 -m unittest scripts/test_assemble_versioned_docs.py
+      - run: ./gradlew docsBuild -PdocumentationVersion=main
+      - name: Build release documentation snapshots
+        run: bash scripts/build-release-doc-snapshots.sh
+      - uses: actions/configure-pages@v5
+        if: github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request'
         with:
